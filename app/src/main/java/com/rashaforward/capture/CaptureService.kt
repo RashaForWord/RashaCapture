@@ -8,6 +8,7 @@ import android.graphics.Path
 import android.net.Uri
 import android.view.Display
 import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
@@ -48,19 +49,30 @@ class CaptureService : AccessibilityService() {
         if (first == null) { status = "error: cart did not load"; return }
         Thread.sleep(1500)
         var prev = shot() ?: first
+        var atEnd = endMarker()
         var n = 1
         failed = false
         upload(job, n, prev)
         if (failed) return
-        while (n < 25) {
+        while (!atEnd && n < 40) {
             swipe(); Thread.sleep(1500)
             val cur = shot() ?: break
-            if (sig(cur) == sig(prev)) break   // end of cart: screen did not change
+            atEnd = endMarker()
+            if (sig(cur) == sig(prev)) break   // screen did not change
             n++; upload(job, n, cur); prev = cur
             if (failed) return
             status = "captured $n"
         }
-        status = "done job=$job shots=$n"
+        status = "done job=$job shots=$n end=${if (atEnd) "marker" else "nochange/limit"}"
+    }
+
+    // true when the screen shows the end of the cart list: "Security & Privacy" or "You may also like"
+    private fun endMarker(): Boolean {
+        val root = rootInActiveWindow ?: return false
+        val keys = listOf("ربما يعجبك", "الأمان والخصوصية", "You may also like", "Security & Privacy")
+        return try {
+            keys.any { k -> root.findAccessibilityNodeInfosByText(k).orEmpty().any { it.isVisibleToUser } }
+        } finally { root.recycle() }
     }
 
     private fun shot(): Bitmap? {

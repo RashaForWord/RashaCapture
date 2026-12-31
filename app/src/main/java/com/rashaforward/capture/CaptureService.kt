@@ -5,7 +5,10 @@ import android.accessibilityservice.GestureDescription
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Path
+import android.content.ContentValues
 import android.net.Uri
+import android.os.Environment
+import android.provider.MediaStore
 import android.view.Display
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
@@ -140,10 +143,24 @@ class CaptureService : AccessibilityService() {
         return h
     }
 
+    private fun saveToGallery(job: String, n: Int, png: ByteArray) {
+        try {
+            val v = ContentValues().apply {
+                put(MediaStore.Images.Media.DISPLAY_NAME, "${job}_${n.toString().padStart(2, '0')}.png")
+                put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+                put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/RashaCapture")
+            }
+            val u = contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, v) ?: return
+            contentResolver.openOutputStream(u)?.use { it.write(png) }
+        } catch (e: Exception) {}
+    }
+
     private var failed = false
     private fun upload(job: String, n: Int, b: Bitmap) {
         val bos = ByteArrayOutputStream(); b.compress(Bitmap.CompressFormat.PNG, 100, bos)
-        val ok = Uploader.put(this, "$job/${n.toString().padStart(2, '0')}.png", bos.toByteArray())
+        val png = bos.toByteArray()
+        saveToGallery(job, n, png)
+        val ok = Uploader.put(this, "$job/${n.toString().padStart(2, '0')}.png", png)
         if (!ok) { failed = true; status = "upload failed at $n: ${Uploader.lastError}" }
     }
 }

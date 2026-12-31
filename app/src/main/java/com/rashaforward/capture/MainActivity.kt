@@ -14,7 +14,7 @@ class MainActivity : Activity() {
         val p = Uploader.prefs(this)
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(40, 60, 40, 40) }
         fun field(hint: String, k: String) = EditText(this).apply {
-            this.hint = hint; setText(p.getString(k, "")); setSingleLine()
+            this.hint = hint; setText(p.getString(k, if (k == "url") "https://rgtxpujeeurmkvldnrdn.supabase.co" else "")); setSingleLine()
             col.addView(this)
         }
         val url = field("Supabase URL", "url")

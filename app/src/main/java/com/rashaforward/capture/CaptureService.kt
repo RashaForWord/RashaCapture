@@ -49,12 +49,15 @@ class CaptureService : AccessibilityService() {
         Thread.sleep(1500)
         var prev = shot() ?: first
         var n = 1
+        failed = false
         upload(job, n, prev)
+        if (failed) return
         while (n < 25) {
             swipe(); Thread.sleep(1500)
             val cur = shot() ?: break
             if (sig(cur) == sig(prev)) break   // end of cart: screen did not change
             n++; upload(job, n, cur); prev = cur
+            if (failed) return
             status = "captured $n"
         }
         status = "done job=$job shots=$n"
@@ -109,9 +112,10 @@ class CaptureService : AccessibilityService() {
         return h
     }
 
+    private var failed = false
     private fun upload(job: String, n: Int, b: Bitmap) {
         val bos = ByteArrayOutputStream(); b.compress(Bitmap.CompressFormat.PNG, 100, bos)
         val ok = Uploader.put(this, "$job/${n.toString().padStart(2, '0')}.png", bos.toByteArray())
-        if (!ok) status = "upload failed at $n"
+        if (!ok) { failed = true; status = "upload failed at $n: ${Uploader.lastError}" }
     }
 }

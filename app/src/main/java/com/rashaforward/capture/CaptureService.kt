@@ -51,14 +51,19 @@ class CaptureService : AccessibilityService() {
         }
         if (first == null) { status = "error: cart did not load"; return }
         Thread.sleep(1500)
-        var prev = shot() ?: first
+        var prev: Bitmap = first
+        for (i in 0 until 6) {
+            val b = shot() ?: continue
+            if (!mostlyWhite(b)) { prev = b; break }
+            Thread.sleep(1500)
+        }
         var atEnd = endMarker() || gridAtBottom(prev)
         var n = 1
         failed = false
         upload(job, n, prev)
         if (failed) return
         while (!atEnd && n < 40) {
-            swipe(); Thread.sleep(3000)
+            swipe(); Thread.sleep(2000)
             val cur = shot() ?: break
             atEnd = endMarker() || gridAtBottom(cur)
             if (sig(cur) == sig(prev)) break   // screen did not change
@@ -86,12 +91,12 @@ class CaptureService : AccessibilityService() {
         }
         var left = 0; var right = 0; var total = 0
         for (i in 0 until 60) {
-            val y = (b.height * (0.70 + 0.20 * i / 60)).toInt()
+            val y = (b.height * (0.45 + 0.40 * i / 60)).toInt()
             total++
             if (nonWhite((b.width * 0.25).toInt(), y)) left++
             if (nonWhite((b.width * 0.75).toInt(), y)) right++
         }
-        return left > total * 0.6 && right > total * 0.6
+        return left > total * 0.5 && right > total * 0.5
     }
 
     private fun shot(): Bitmap? {
@@ -112,7 +117,7 @@ class CaptureService : AccessibilityService() {
     private fun swipe() {
         val w = resources.displayMetrics.widthPixels
         val h = resources.displayMetrics.heightPixels
-        val p = Path().apply { moveTo(w / 2f, h * 0.78f); lineTo(w / 2f, h * 0.28f) }
+        val p = Path().apply { moveTo(w / 2f, h * 0.82f); lineTo(w / 2f, h * 0.15f) }
         val latch = CountDownLatch(1)
         dispatchGesture(GestureDescription.Builder()
             .addStroke(GestureDescription.StrokeDescription(p, 0, 900)).build(),

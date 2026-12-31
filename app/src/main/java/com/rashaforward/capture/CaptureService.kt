@@ -49,15 +49,15 @@ class CaptureService : AccessibilityService() {
         if (first == null) { status = "error: cart did not load"; return }
         Thread.sleep(1500)
         var prev = shot() ?: first
-        var atEnd = endMarker()
+        var atEnd = endMarker() || gridAtBottom(prev)
         var n = 1
         failed = false
         upload(job, n, prev)
         if (failed) return
         while (!atEnd && n < 40) {
-            swipe(); Thread.sleep(1500)
+            swipe(); Thread.sleep(3000)
             val cur = shot() ?: break
-            atEnd = endMarker()
+            atEnd = endMarker() || gridAtBottom(cur)
             if (sig(cur) == sig(prev)) break   // screen did not change
             n++; upload(job, n, cur); prev = cur
             if (failed) return
@@ -73,6 +73,22 @@ class CaptureService : AccessibilityService() {
         return try {
             keys.any { k -> root.findAccessibilityNodeInfosByText(k).orEmpty().any { it.isVisibleToUser } }
         } finally { root.recycle() }
+    }
+
+    // "You may also like" = a grid of two big photos side by side. In the cart list the left side is plain white.
+    private fun gridAtBottom(b: Bitmap): Boolean {
+        fun nonWhite(x: Int, y: Int): Boolean {
+            val c = b.getPixel(x, y)
+            return !((c shr 16 and 255) > 235 && (c shr 8 and 255) > 235 && (c and 255) > 235)
+        }
+        var left = 0; var right = 0; var total = 0
+        for (i in 0 until 60) {
+            val y = (b.height * (0.70 + 0.20 * i / 60)).toInt()
+            total++
+            if (nonWhite((b.width * 0.25).toInt(), y)) left++
+            if (nonWhite((b.width * 0.75).toInt(), y)) right++
+        }
+        return left > total * 0.6 && right > total * 0.6
     }
 
     private fun shot(): Bitmap? {
@@ -96,7 +112,7 @@ class CaptureService : AccessibilityService() {
         val p = Path().apply { moveTo(w / 2f, h * 0.78f); lineTo(w / 2f, h * 0.28f) }
         val latch = CountDownLatch(1)
         dispatchGesture(GestureDescription.Builder()
-            .addStroke(GestureDescription.StrokeDescription(p, 0, 600)).build(),
+            .addStroke(GestureDescription.StrokeDescription(p, 0, 900)).build(),
             object : GestureResultCallback() {
                 override fun onCompleted(g: GestureDescription?) { latch.countDown() }
                 override fun onCancelled(g: GestureDescription?) { latch.countDown() }

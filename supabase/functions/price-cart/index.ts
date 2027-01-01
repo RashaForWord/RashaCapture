@@ -55,12 +55,12 @@ Deno.serve(async (req) => {
     const ai = await fetch("https://api.anthropic.com/v1/messages", {
       method: "POST",
       headers: { "x-api-key": akey, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-      body: JSON.stringify({ model: MODEL, max_tokens: 4000, messages: [{ role: "user", content }] }),
+      body: JSON.stringify({ model: MODEL, max_tokens: 8000, messages: [{ role: "user", content }] }),
     });
     const aj = await ai.json();
-    const text: string = aj?.content?.[0]?.text ?? "";
+    const text: string = (aj?.content ?? []).filter((b: any) => b.type === "text").map((b: any) => b.text).join("\n");
     const m = text.match(/\{[\s\S]*\}/);
-    if (!m) return new Response(JSON.stringify({ error: "unreadable reply", detail: text.slice(0, 200), api: aj?.error }), { status: 502, headers: cors });
+    if (!m) return new Response(JSON.stringify({ error: "unreadable reply", stop: aj?.stop_reason ?? null, types: (aj?.content ?? []).map((b: any) => b.type), api: aj?.error ?? null, raw: JSON.stringify(aj).slice(0, 300) }), { status: 502, headers: cors });
     const cart = JSON.parse(m[0]);
 
     // ---- business rules (computed in code, never by the model) ----

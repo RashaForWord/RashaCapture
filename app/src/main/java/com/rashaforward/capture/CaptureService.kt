@@ -158,9 +158,9 @@ class CaptureService : AccessibilityService() {
             append("*السعر النهائي: $price فرنك*")
         }
         val tpl = when {
-            prevDjf < 0 -> "$card\nوإن أردتِ كمية أكبر من صنف فأخبريني. هل أطلبها لك؟"
-            prevDjf == out.djf -> "سلتك كما هي.\n$card\nهل أطلبها لك؟"
-            else -> "تم تحديث سلتك.\n$card\nهل أطلبها لك؟"
+            prevDjf < 0 -> card
+            prevDjf == out.djf -> "سلتك كما هي.\n$card"
+            else -> "تم تحديث سلتك.\n$card"
         }
         val wait = (20_000..60_000).random().toLong()   // human-like pause before every reply
         status = "price ready for $customer, sending in ${wait / 1000}s"
@@ -173,7 +173,7 @@ class CaptureService : AccessibilityService() {
         Thread {
             try { Thread.sleep(wait) } catch (e: InterruptedException) {}
             val err = Notifier.reply(ctx, reply, tpl)
-            if (err == null) { status = "SENT $price to $customer"; ChatLog.mark(ctx, customer, "سعر أُرسل") }
+            if (err == null) { status = "SENT $price to $customer"; ChatLog.mark(ctx, customer, "سعر أُرسل"); FollowUp.start(ctx, customer) }
             else {
                 status = "send failed: $err"; ChatLog.mark(ctx, customer, "فشل الإرسال")
                 Notifier.post(ctx, "لم يصل الرد: $customer", "السعر $price فرنك. أرسله يدويا.")

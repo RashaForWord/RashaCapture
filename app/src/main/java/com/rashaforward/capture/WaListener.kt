@@ -72,9 +72,13 @@ class WaListener : NotificationListenerService() {
 
         val links = texts.flatMap { linkRe.findAll(it).map { m -> m.value.trimEnd('.', ',', ')', '،') }.toList() }.distinct()
         if (title == "أنت" || title.equals("You", true)) return   // our own outgoing message
+        replyAction(n)?.let { FollowUp.lastAction[title] = it }
+        val newest = texts.firstOrNull().orEmpty()
+        if (newest.startsWith("أنت:") || newest.startsWith("You:")) return   // echo of a message we or Rasha sent
         val now = System.currentTimeMillis()
         ChatLog.touch(this, title, if (links.isNotEmpty()) "رابط" else if (hasImage) "صورة" else "رسالة", sbn.postTime)
         if (links.isEmpty()) {
+            FollowUp.onReply(this, title, newest, replyAction(n), hasImage)
             if (hasImage) synchronized(seen) {
                 seen.entries.removeAll { now - it.value > DEDUPE_MS }
                 val k = "img:$title"
@@ -85,6 +89,7 @@ class WaListener : NotificationListenerService() {
             }
             return
         }
+        FollowUp.cancel(title)   // a new link restarts the flow
         synchronized(seen) {
             seen.entries.removeAll { now - it.value > DEDUPE_MS }
             for (l in links) {

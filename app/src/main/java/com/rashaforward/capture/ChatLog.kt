@@ -45,7 +45,7 @@ object ChatLog {
         fun mins(o: JSONObject): Int { val cal = Calendar.getInstance().apply { timeInMillis = o.optLong("t") }; return cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE) }
         val arr = all.filter { mins(it) in 420..1410 }   // 07:00 to 23:30
         val night = all.size - arr.size
-        fun rank(s: String) = when (s) { "بلا رد" -> 0; "مراجعة", "لم يُقرأ", "فشل الإرسال" -> 1; "فُتحت المحادثة" -> 2; else -> 3 }
+        fun rank(s: String) = when (s) { "بلا رد" -> 0; "مراجعة", "لم يُقرأ", "فشل الإرسال", "بانتظار قرارها" -> 1; "فُتحت المحادثة" -> 2; else -> 3 }
         val f = SimpleDateFormat("HH:mm", Locale.US)
         return arr.sortedWith(compareBy({ rank(it.optString("s")) }, { -it.optLong("t") }))
             .joinToString("\n") { "${f.format(it.optLong("t"))}  ${it.optString("n")}  |  ${it.optString("k")}  |  ${it.optString("s")}" }
@@ -58,7 +58,7 @@ object ChatLog {
     /** Entries of one day inside the 07:00-23:30 window, unanswered first. */
     @Synchronized fun entries(c: Context, d: String): List<JSONObject> {
         fun mins(o: JSONObject): Int { val cal = Calendar.getInstance().apply { timeInMillis = o.optLong("t") }; return cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE) }
-        fun rank(s: String) = when (s) { "بلا رد" -> 0; "مراجعة", "لم يُقرأ", "فشل الإرسال" -> 1; "فُتحت المحادثة" -> 2; else -> 3 }
+        fun rank(s: String) = when (s) { "بلا رد" -> 0; "مراجعة", "لم يُقرأ", "فشل الإرسال", "بانتظار قرارها" -> 1; "فُتحت المحادثة" -> 2; else -> 3 }
         return load(Uploader.prefs(c).getString(K, "[]")).filter { it.optString("d") == d && mins(it) in 420..1410 }
             .sortedWith(compareBy({ rank(it.optString("s")) }, { -it.optLong("t") }))
     }

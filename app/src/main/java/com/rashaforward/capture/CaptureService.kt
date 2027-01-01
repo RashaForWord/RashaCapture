@@ -46,6 +46,7 @@ class CaptureService : AccessibilityService() {
     fun startJob(link: String, customer: String = "manual", reply: android.app.Notification.Action? = null) {
         worker.execute {
             runCatching { run(link, customer, reply) }.onFailure { status = "error: ${it.message}" }
+            if (status.startsWith("error")) ChatLog.mark(this, customer, "لم يُقرأ")
             if (status.startsWith("error"))
                 Notifier.post(this, "تعذرت قراءة رابط: $customer", "لم يُقرأ الرابط تلقائيا (ربما صنف واحد أو رابط غير سلة). يحتاج معالجة يدوية.\n$status")
         }
@@ -130,6 +131,7 @@ class CaptureService : AccessibilityService() {
         if (!out.ok) {
             Notifier.post(this, "سلة تحتاج مراجعة: $customer", "لم يُرسل رد. السعر المحسوب: $price فرنك\nالسبب: ${out.reasons.ifEmpty { out.line }}")
             status = "review: $customer"
+            ChatLog.mark(this, customer, "مراجعة")
             return
         }
         if (reply == null) {
@@ -143,9 +145,9 @@ class CaptureService : AccessibilityService() {
         Thread {
             try { Thread.sleep(wait) } catch (e: InterruptedException) {}
             val err = Notifier.reply(ctx, reply, tpl.replace("{price}", price))
-            if (err == null) status = "SENT $price to $customer"
+            if (err == null) { status = "SENT $price to $customer"; ChatLog.mark(ctx, customer, "سعر أُرسل") }
             else {
-                status = "send failed: $err"
+                status = "send failed: $err"; ChatLog.mark(ctx, customer, "فشل الإرسال")
                 Notifier.post(ctx, "لم يصل الرد: $customer", "السعر $price فرنك. أرسله يدويا.")
             }
         }.start()

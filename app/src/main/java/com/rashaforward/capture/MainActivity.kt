@@ -26,6 +26,7 @@ class MainActivity : Activity() {
         fun save() = p.edit().putString("url", url.text.toString().trim())
             .putString("key", key.text.toString().trim()).apply()
         fun btn(t: String, f: () -> Unit) = col.addView(Button(this).apply { text = t; setOnClickListener { f() } })
+        btn("جدول محادثات اليوم") { startActivity(Intent(this, ChatsActivity::class.java)) }
         btn("1) Enable accessibility service") { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
         btn("2) Enable notification access (WhatsApp)") { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
         btn("3) Allow display over other apps") {

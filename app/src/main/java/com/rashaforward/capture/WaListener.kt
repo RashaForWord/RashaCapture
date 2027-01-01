@@ -23,6 +23,13 @@ class WaListener : NotificationListenerService() {
     private fun replyAction(n: Notification): Notification.Action? =
         n.actions?.firstOrNull { it.remoteInputs?.isNotEmpty() == true }
 
+    override fun onNotificationRemoved(sbn: StatusBarNotification) {
+        if (sbn.packageName !in packages) return
+        if (sbn.notification?.flags?.and(Notification.FLAG_GROUP_SUMMARY) != 0) return
+        val t = sbn.notification?.extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString() ?: return
+        ChatLog.opened(this, t)
+    }
+
     override fun onListenerConnected() { connected = true }
     override fun onListenerDisconnected() { connected = false }
 
@@ -30,9 +37,10 @@ class WaListener : NotificationListenerService() {
         if (sbn.packageName !in packages) return
         val n = sbn.notification ?: return
         if (n.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
+        val ex = n.extras
+        if (ex.getBoolean(Notification.EXTRA_IS_GROUP_CONVERSATION)) return   // private chats only
         if (!Uploader.prefs(this).getBoolean("auto", true)) return
 
-        val ex = n.extras
         val title = ex.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
         val texts = mutableListOf<String>()
         ex.getCharSequence(Notification.EXTRA_TEXT)?.let { texts += it.toString() }
@@ -54,6 +62,7 @@ class WaListener : NotificationListenerService() {
 
         val links = texts.flatMap { linkRe.findAll(it).map { m -> m.value.trimEnd('.', ',', ')', '،') }.toList() }.distinct()
         val now = System.currentTimeMillis()
+        ChatLog.touch(this, title, if (links.isNotEmpty()) "رابط" else if (hasImage) "صورة" else "رسالة", sbn.postTime)
         if (links.isEmpty()) {
             if (hasImage) synchronized(seen) {
                 seen.entries.removeAll { now - it.value > DEDUPE_MS }

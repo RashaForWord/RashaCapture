@@ -44,6 +44,9 @@ class ChatsActivity : Activity() {
             for (x in listOf("تم الرد", "دخل الطلب", "لا يلزم"))
                 b.addView(Button(this).apply { text = x; textSize = 12f
                     setOnClickListener { ChatLog.set(this@ChatsActivity, d, name, x); show() } })
+            val g = Bookings.isGuaranteed(this, name)
+            b.addView(Button(this).apply { text = if (g) "✓ مضمونة" else "مضمونة"; textSize = 12f
+                setOnClickListener { Bookings.setGuaranteed(this@ChatsActivity, name, !g); show() } })
             box.addView(b)
             list.addView(box, LinearLayout.LayoutParams(-1, -2).apply { setMargins(0, 0, 0, 10) })
         }

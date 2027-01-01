@@ -57,9 +57,11 @@ object FollowUp {
         else Notifier.post(c, "اسألها: $name", "تعذر إرسال «$QUESTION» تلقائيا. أرسلها يدويا.")
     }
 
-    /** A new non-link message arrived from a customer who is waiting after a price card. */
+    /** A new non-link message arrived from a customer who was priced earlier. */
     fun onReply(c: Context, name: String, text: String, action: Notification.Action?, image: Boolean) {
-        if (!isAwaiting(name)) return
+        if (Bookings.offerOf(c, name) == null) return            // not priced (or too long ago): nothing to do
+        if (!image && isYes(text)) { cancel(name); Bookings.book(c, name, action ?: lastAction[name]); return }
+        if (!isAwaiting(name)) { ChatLog.mark(c, name, "بلا رد"); return }   // she wrote after our question: Rasha's turn
         cancel(name)
         if (image || !isAck(text)) { ChatLog.mark(c, name, "بلا رد"); return }
         val wait = (15_000..40_000).random().toLong()
@@ -69,6 +71,19 @@ object FollowUp {
             ask(c, name, action ?: lastAction[name])
             release(wl)
         }.start()
+    }
+
+    private val yesWords = setOf("نعم", "ايوه", "أيوه", "ايوا", "أيوا", "اي", "ايه", "أكيد", "اكيد", "اطلبي", "اطلب", "اطلبيها",
+        "اطلبه", "اطلبهم", "yes", "اها", "أها", "طبعا", "طبعاً", "بلى")
+    private val politeWords = setOf("إذا", "اذا", "سمحتي", "سمحت", "لو", "من", "فضلك", "فضلكِ", "ممكن", "رجاء", "ارجوك",
+        "شكرا", "شكراً", "جدا", "جداً", "يعطيك", "العافية", "الله", "لي", "لها", "هذه", "السلة", "السله", "الان", "الآن", "بسرعة", "وشكرا")
+
+    /** A clear yes, possibly with polite words only. Anything else (questions, changes, "no") is left to Rasha. */
+    fun isYes(text: String): Boolean {
+        val s = text.trim().lowercase()
+        if (s.isEmpty() || s.length > 40 || s.contains("؟") || s.contains("?")) return false
+        val tokens = s.split(Regex("[\\s.,،!]+")).filter { it.isNotEmpty() }
+        return tokens.isNotEmpty() && tokens.any { it in yesWords } && tokens.all { it in yesWords || it in politeWords }
     }
 
     fun isAck(text: String): Boolean {

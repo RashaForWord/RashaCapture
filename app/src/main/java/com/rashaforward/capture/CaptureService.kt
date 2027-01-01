@@ -124,11 +124,11 @@ class CaptureService : AccessibilityService() {
         status = "done job=$job shots=$n end=$reason"
         val out = Uploader.price(this, job)
         status = out.line
-        deliver(customer, reply, out)
+        deliver(customer, reply, out, link)
     }
 
     // Sends the price to the customer (clean carts) or raises a notification (carts to review / failed sends).
-    private fun deliver(customer: String, reply: android.app.Notification.Action?, out: PriceOut) {
+    private fun deliver(customer: String, reply: android.app.Notification.Action?, out: PriceOut, link: String) {
         val price = java.text.NumberFormat.getInstance(java.util.Locale.US).format(out.djf)
         if (!out.ok) {
             Notifier.post(this, "سلة تحتاج مراجعة: $customer", "لم يُرسل رد. السعر المحسوب: $price فرنك\nالسبب: ${out.reasons.ifEmpty { out.line }}")
@@ -173,7 +173,7 @@ class CaptureService : AccessibilityService() {
         Thread {
             try { Thread.sleep(wait) } catch (e: InterruptedException) {}
             val err = Notifier.reply(ctx, reply, tpl)
-            if (err == null) { status = "SENT $price to $customer"; ChatLog.mark(ctx, customer, "سعر أُرسل"); FollowUp.start(ctx, customer) }
+            if (err == null) { status = "SENT $price to $customer"; ChatLog.mark(ctx, customer, "سعر أُرسل"); Bookings.offer(ctx, customer, link, out.djf, out.count); FollowUp.start(ctx, customer) }
             else {
                 status = "send failed: $err"; ChatLog.mark(ctx, customer, "فشل الإرسال")
                 Notifier.post(ctx, "لم يصل الرد: $customer", "السعر $price فرنك. أرسله يدويا.")

@@ -24,9 +24,20 @@ class MainActivity : Activity() {
         val url = field("Supabase URL", "url")
         val key = field("Supabase key", "key")
         val link = field("Shein cart link", "link")
+        EditText(this).apply {
+            hint = "نص الدفع الإضافي (أرقام الحسابات) يُلحق برسالة نصف المبلغ"
+            setText(p.getString("pay", "").orEmpty())
+            addTextChangedListener(object : android.text.TextWatcher {
+                override fun afterTextChanged(s: android.text.Editable?) { p.edit().putString("pay", s.toString()).apply() }
+                override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            })
+            col.addView(this)
+        }
         fun save() = p.edit().putString("url", url.text.toString().trim())
             .putString("key", key.text.toString().trim()).apply()
         fun btn(t: String, f: () -> Unit) = col.addView(Button(this).apply { text = t; setOnClickListener { f() } })
+        btn("الحجوزات") { startActivity(Intent(this, BookingsActivity::class.java)) }
         btn("جدول محادثات اليوم") { startActivity(Intent(this, ChatsActivity::class.java)) }
         btn("1) Enable accessibility service") { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
         btn("2) Enable notification access (WhatsApp)") { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }

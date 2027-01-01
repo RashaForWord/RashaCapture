@@ -1,0 +1,93 @@
+// Supabase Edge Function: reads the screenshots of one captured Shein cart with Claude,
+// computes the DJF price by the fixed business rules, stores <job>/result.json and returns it.
+// Secrets needed (Supabase > Edge Functions > Secrets): ANTHROPIC_API_KEY
+// SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are provided automatically.
+const MODEL = "claude-sonnet-5-5";
+const RATE = 178;          // DJF per USD
+const REVIEW_OFFERS = 0.25; // review when offers are more than 25% of the retail total
+
+const PROMPT = `These are consecutive scrolling screenshots (in order) of ONE shared Shein cart, in Arabic, shipped to Djibouti.
+Consecutive shots overlap: the last item(s) of one shot appear again at the top of the next. List every item ONCE.
+Return ONLY a JSON object, no other text:
+{
+ "ship_to": "<country shown under the header, e.g. Djibouti>",
+ "complete": <true if a green "الأمان والخصوصية" (Security & Privacy) card or the "ربما يعجبك هذا أيضا" section is visible at the end, else false>,
+ "items": [ {"now": <current price number in USD, the big number after offers>, "was": <struck-through old price or null>,
+             "available": <false only for items under "غير متوفر في هذا الموقع">,
+             "coupon": <true if the word "كوبون" appears next to this item's price>,
+             "readable": <false if the price is hidden or cut off>} ],
+ "notes": "<anything odd: tooltip covering a price, unreadable area>"
+}
+Prices are USD with two decimals. Do not invent items or prices.`;
+
+const b64 = (buf: ArrayBuffer) => {
+  let s = ""; const u = new Uint8Array(buf);
+  for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000));
+  return btoa(s);
+};
+
+Deno.serve(async (req) => {
+  const cors = { "Access-Control-Allow-Origin": "*", "Content-Type": "application/json" };
+  try {
+    const { job } = await req.json();
+    if (!job || !/^[0-9A-Za-z_-]+$/.test(job)) return new Response(JSON.stringify({ error: "bad job" }), { status: 400, headers: cors });
+    const base = Deno.env.get("SUPABASE_URL")!;
+    const svc = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+    const akey = Deno.env.get("ANTHROPIC_API_KEY");
+    if (!akey) return new Response(JSON.stringify({ error: "ANTHROPIC_API_KEY not set" }), { status: 500, headers: cors });
+
+    const H = { apikey: svc, Authorization: `Bearer ${svc}` };
+    const ls = await fetch(`${base}/storage/v1/object/list/captures`, {
+      method: "POST", headers: { ...H, "Content-Type": "application/json" },
+      body: JSON.stringify({ prefix: job, limit: 100, sortBy: { column: "name", order: "asc" } }),
+    });
+    const names = ((await ls.json()) as { name: string }[]).map((f) => f.name).filter((n) => n.endsWith(".png")).sort();
+    if (!names.length) return new Response(JSON.stringify({ error: "no images" }), { status: 404, headers: cors });
+
+    const content: unknown[] = [];
+    for (const n of names) {
+      const r = await fetch(`${base}/storage/v1/object/captures/${job}/${n}`, { headers: H });
+      content.push({ type: "text", text: `Shot ${n}` });
+      content.push({ type: "image", source: { type: "base64", media_type: "image/png", data: b64(await r.arrayBuffer()) } });
+    }
+    content.push({ type: "text", text: PROMPT });
+
+    const ai = await fetch("https://api.anthropic.com/v1/messages", {
+      method: "POST",
+      headers: { "x-api-key": akey, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+      body: JSON.stringify({ model: MODEL, max_tokens: 4000, messages: [{ role: "user", content }] }),
+    });
+    const aj = await ai.json();
+    const text: string = aj?.content?.[0]?.text ?? "";
+    const m = text.match(/\{[\s\S]*\}/);
+    if (!m) return new Response(JSON.stringify({ error: "unreadable reply", detail: text.slice(0, 200), api: aj?.error }), { status: 502, headers: cors });
+    const cart = JSON.parse(m[0]);
+
+    // ---- business rules (computed in code, never by the model) ----
+    const items = (cart.items ?? []).filter((i: any) => i.available !== false);
+    const sum = (f: (i: any) => number) => items.reduce((a: number, i: any) => a + f(i), 0);
+    const total = Math.round(sum((i) => Number(i.now) || 0) * 100) / 100;
+    const retail = Math.round(sum((i) => Number(i.was) > Number(i.now) ? Number(i.was) : Number(i.now) || 0) * 100) / 100;
+    const offers = Math.round((retail - total) * 100) / 100;
+    const pct = retail > 0 ? offers / retail : 0;
+    const djf = Math.ceil((total * RATE) / 100) * 100;
+
+    const review: string[] = [];
+    if (pct > REVIEW_OFFERS) review.push(`offers ${(pct * 100).toFixed(1)}% > 25%`);
+    if (items.some((i: any) => i.coupon)) review.push("coupon word next to a price");
+    if (items.some((i: any) => i.readable === false)) review.push("unreadable price");
+    if (cart.complete !== true) review.push("capture incomplete (no end card)");
+    if (!String(cart.ship_to ?? "").toLowerCase().includes("djibouti")) review.push(`ship-to is "${cart.ship_to}"`);
+    if (!items.length) review.push("no items read");
+
+    const result = { job, shots: names.length, count: items.length, total_usd: total, retail_usd: retail, offers_usd: offers,
+      offers_pct: Math.round(pct * 1000) / 10, djf, review: review.length > 0, reasons: review, notes: cart.notes ?? "", items };
+
+    await fetch(`${base}/storage/v1/object/captures/${job}/result.json`, {
+      method: "POST", headers: { ...H, "Content-Type": "application/json", "x-upsert": "true" }, body: JSON.stringify(result),
+    });
+    return new Response(JSON.stringify(result), { headers: cors });
+  } catch (e) {
+    return new Response(JSON.stringify({ error: String(e).slice(0, 200) }), { status: 500, headers: cors });
+  }
+});

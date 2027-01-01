@@ -33,4 +33,27 @@ object Uploader {
             }
         } catch (e: Exception) { lastError = e.toString().take(120); false } finally { con.disconnect() }
     }
+
+    // Calls the price-cart edge function; returns a one-line summary for the log.
+    fun price(c: Context, job: String): String {
+        val p = prefs(c)
+        val base = p.getString("url", "").orEmpty().ifEmpty { DEFAULT_URL }.trimEnd('/')
+        val key = p.getString("key", "").orEmpty().ifEmpty { BuildConfig.SUPABASE_KEY }
+        val con = URL("$base/functions/v1/price-cart").openConnection() as HttpURLConnection
+        return try {
+            con.requestMethod = "POST"; con.doOutput = true
+            con.connectTimeout = 15000; con.readTimeout = 150000
+            con.setRequestProperty("apikey", key)
+            if (key.startsWith("eyJ")) con.setRequestProperty("Authorization", "Bearer $key")
+            con.setRequestProperty("Content-Type", "application/json")
+            con.outputStream.use { it.write("{\"job\":\"$job\"}".toByteArray()) }
+            val code = con.responseCode
+            val body = (if (code in 200..299) con.inputStream else con.errorStream).bufferedReader().readText()
+            if (code !in 200..299) return "price HTTP $code ${body.take(100)}"
+            val j = org.json.JSONObject(body)
+            val reasons = j.optJSONArray("reasons")?.join(",")?.replace("\"", "") ?: ""
+            "PRICE ${j.optInt("djf")} DJF items=${j.optInt("count")} usd=${j.optDouble("total_usd")} offers=${j.optDouble("offers_pct")}% " +
+                (if (j.optBoolean("review")) "REVIEW[$reasons]" else "ok")
+        } catch (e: Exception) { "price error ${e.toString().take(80)}" } finally { con.disconnect() }
+    }
 }

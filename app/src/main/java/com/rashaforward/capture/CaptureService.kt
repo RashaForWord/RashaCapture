@@ -114,6 +114,7 @@ class CaptureService : AccessibilityService() {
             .put("shots", n).put("end", reason).put("at", System.currentTimeMillis())
         Uploader.put(this, "$job/meta.json", meta.toString().toByteArray(), "application/json")
         status = "done job=$job shots=$n end=$reason"
+        status = Uploader.price(this, job)
     }
 
     // Takes shots until two consecutive ones are identical (scrolling and image loading finished).

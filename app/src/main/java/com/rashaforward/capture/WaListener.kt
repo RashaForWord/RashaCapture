@@ -15,7 +15,7 @@ class WaListener : NotificationListenerService() {
         @Volatile var connected = false
         @Volatile var last = "no WhatsApp link seen yet"
         private val seen = LinkedHashMap<String, Long>()   // link -> time, to ignore repeated notifications
-        private const val DEDUPE_MS = 90 * 1000L
+        private const val DEDUPE_MS = 10 * 60 * 1000L
         private val linkRe = Regex("https?://[^\\s]*shein[^\\s]*", RegexOption.IGNORE_CASE)
         private val packages = setOf("com.whatsapp.w4b")   // Business only: personal WhatsApp is never touched
     }
@@ -53,11 +53,9 @@ class WaListener : NotificationListenerService() {
         val texts = mutableListOf<String>()
         ex.getCharSequence(Notification.EXTRA_TEXT)?.let { texts += it.toString() }
         ex.getCharSequence(Notification.EXTRA_BIG_TEXT)?.let { texts += it.toString() }
-        ex.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)?.forEach { texts += it.toString() }
         @Suppress("DEPRECATION")
-        ex.getParcelableArray(Notification.EXTRA_MESSAGES)?.forEach {
-            (it as? Bundle)?.getCharSequence("text")?.let { t -> texts += t.toString() }
-        }
+        (ex.getParcelableArray(Notification.EXTRA_MESSAGES)?.lastOrNull() as? Bundle)
+            ?.getCharSequence("text")?.let { t -> texts += t.toString() }   // newest message only
 
         // Photos: the image itself is not readable from a notification, so hand it to Rasha instead of dropping it.
         var hasImage = false
@@ -69,6 +67,7 @@ class WaListener : NotificationListenerService() {
         if (!hasImage) hasImage = texts.any { it.contains("📷") || it.contains("صورة") || it.equals("Photo", true) }
 
         val links = texts.flatMap { linkRe.findAll(it).map { m -> m.value.trimEnd('.', ',', ')', '،') }.toList() }.distinct()
+        if (title == "أنت" || title.equals("You", true)) return   // our own outgoing message
         val now = System.currentTimeMillis()
         ChatLog.touch(this, title, if (links.isNotEmpty()) "رابط" else if (hasImage) "صورة" else "رسالة", sbn.postTime)
         if (links.isEmpty()) {

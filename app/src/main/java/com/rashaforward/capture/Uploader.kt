@@ -39,7 +39,7 @@ object Uploader {
         val p = prefs(c)
         val base = p.getString("url", "").orEmpty().ifEmpty { DEFAULT_URL }.trimEnd('/')
         val key = p.getString("key", "").orEmpty().ifEmpty { BuildConfig.SUPABASE_KEY }
-        val con = URL("$base/functions/v1/price-cart").openConnection() as HttpURLConnection
+        val con = URL("$base/functions/v1/swift-endpoint").openConnection() as HttpURLConnection
         return try {
             con.requestMethod = "POST"; con.doOutput = true
             con.connectTimeout = 15000; con.readTimeout = 150000

@@ -52,6 +52,27 @@ object ChatLog {
             (if (night > 0) "\n\n($night محادثة خارج الفترة 7:00 - 23:30 لم تُعرض)" else "")
     }
 
+    private val DONE = setOf("تم الرد", "دخل الطلب", "لا يلزم", "سعر أُرسل")
+
+    /** Entries of one day inside the 07:00-23:30 window, unanswered first. */
+    @Synchronized fun entries(c: Context, d: String): List<JSONObject> {
+        fun mins(o: JSONObject): Int { val cal = Calendar.getInstance().apply { timeInMillis = o.optLong("t") }; return cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE) }
+        fun rank(s: String) = when (s) { "بلا رد" -> 0; "مراجعة", "لم يُقرأ", "فشل الإرسال" -> 1; "فُتحت المحادثة" -> 2; else -> 3 }
+        return load(Uploader.prefs(c).getString(K, "[]")).filter { it.optString("d") == d && mins(it) in 420..1410 }
+            .sortedWith(compareBy({ rank(it.optString("s")) }, { -it.optLong("t") }))
+    }
+
+    @Synchronized fun set(c: Context, d: String, name: String, status: String) {
+        val p = Uploader.prefs(c); val arr = load(p.getString(K, "[]"))
+        arr.firstOrNull { it.optString("d") == d && it.optString("n") == name }?.let { it.put("s", status); save(p, arr) }
+    }
+
+    /** Chats of today with no final status for longer than [ms]. */
+    @Synchronized fun overdue(c: Context, ms: Long): Int {
+        val now = System.currentTimeMillis()
+        return entries(c, today()).count { it.optString("s") !in DONE && now - it.optLong("t") > ms }
+    }
+
     fun today() = day(System.currentTimeMillis())
 
     private fun load(s: String?): MutableList<JSONObject> {

@@ -17,7 +17,7 @@ class WaListener : NotificationListenerService() {
         private val seen = LinkedHashMap<String, Long>()   // link -> time, to ignore repeated notifications
         private const val DEDUPE_MS = 90 * 1000L
         private val linkRe = Regex("https?://[^\\s]*shein[^\\s]*", RegexOption.IGNORE_CASE)
-        private val packages = setOf("com.whatsapp.w4b", "com.whatsapp")
+        private val packages = setOf("com.whatsapp.w4b")   // Business only: personal WhatsApp is never touched
     }
 
     private fun replyAction(n: Notification): Notification.Action? =
@@ -30,8 +30,16 @@ class WaListener : NotificationListenerService() {
         ChatLog.opened(this, t)
     }
 
-    override fun onListenerConnected() { connected = true }
-    override fun onListenerDisconnected() { connected = false }
+    private val h = android.os.Handler(android.os.Looper.getMainLooper())
+    private val tick = object : Runnable {
+        override fun run() {
+            val n = ChatLog.overdue(this@WaListener, 2 * 3600_000L)
+            if (n > 0) Notifier.post(this@WaListener, "$n محادثات بلا حالة", "مضى عليها أكثر من ساعتين. افتح جدول المحادثات.", 7)
+            h.postDelayed(this, 30 * 60_000L)
+        }
+    }
+    override fun onListenerConnected() { connected = true; h.removeCallbacks(tick); h.postDelayed(tick, 30 * 60_000L) }
+    override fun onListenerDisconnected() { connected = false; h.removeCallbacks(tick) }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         if (sbn.packageName !in packages) return

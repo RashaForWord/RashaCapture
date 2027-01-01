@@ -14,7 +14,7 @@ object Notifier {
     private const val CH = "review"
     private var seq = 100
 
-    fun post(c: Context, title: String, text: String) {
+    fun post(c: Context, title: String, text: String, id: Int = -1) {
         try {
             val nm = c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             nm.createNotificationChannel(NotificationChannel(CH, "Carts", NotificationManager.IMPORTANCE_HIGH))
@@ -25,7 +25,7 @@ object Notifier {
                 .setContentTitle(title).setContentText(text)
                 .setStyle(Notification.BigTextStyle().bigText(text))
                 .setContentIntent(open).setAutoCancel(true).build()
-            nm.notify(seq++, n)
+            nm.notify(if (id >= 0) id else seq++, n)
         } catch (e: Exception) {}
     }
 

@@ -1,6 +1,7 @@
 package com.rashaforward.capture
 
 import android.app.Activity
+import android.graphics.Color
 import android.os.Bundle
 import android.view.View
 import android.widget.*
@@ -9,25 +10,43 @@ import java.util.*
 
 class ChatsActivity : Activity() {
     private var offset = 0
-    private lateinit var tv: TextView
+    private lateinit var list: LinearLayout
     private lateinit var head: TextView
 
     override fun onCreate(s: Bundle?) {
         super.onCreate(s)
-        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(30, 50, 30, 30); layoutDirection = View.LAYOUT_DIRECTION_RTL }
-        head = TextView(this).apply { textSize = 18f }
-        tv = TextView(this).apply { textSize = 15f; setTextIsSelectable(true) }
-        val row = LinearLayout(this)
-        row.addView(Button(this).apply { text = "اليوم السابق"; setOnClickListener { offset++; show() } })
-        row.addView(Button(this).apply { text = "اليوم التالي"; setOnClickListener { if (offset > 0) offset--; show() } })
-        col.addView(head); col.addView(row)
-        col.addView(ScrollView(this).apply { addView(tv) })
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(24, 50, 24, 24); layoutDirection = View.LAYOUT_DIRECTION_RTL }
+        head = TextView(this).apply { textSize = 17f }
+        list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val nav = LinearLayout(this)
+        nav.addView(Button(this).apply { text = "اليوم السابق"; setOnClickListener { offset++; show() } })
+        nav.addView(Button(this).apply { text = "اليوم التالي"; setOnClickListener { if (offset > 0) offset--; show() } })
+        col.addView(head); col.addView(nav); col.addView(ScrollView(this).apply { addView(list) })
         setContentView(col); show()
     }
 
+    override fun onResume() { super.onResume(); if (::list.isInitialized) show() }
+
     private fun show() {
         val d = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(System.currentTimeMillis() - offset * 86400000L)
-        head.text = "محادثات $d\nالوقت | الاسم | النوع | الحالة"
-        tv.text = ChatLog.table(this, d)
+        val rows = ChatLog.entries(this, d)
+        head.text = "محادثات $d  (07:00 - 23:30)  العدد: ${rows.size}"
+        list.removeAllViews()
+        val f = SimpleDateFormat("HH:mm", Locale.US)
+        for (o in rows) {
+            val st = o.optString("s"); val name = o.optString("n")
+            val done = st in setOf("تم الرد", "دخل الطلب", "لا يلزم", "سعر أُرسل")
+            val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(8, 14, 8, 14)
+                setBackgroundColor(if (done) Color.parseColor("#EEF7EE") else Color.parseColor("#FDECEC")) }
+            box.addView(TextView(this).apply { textSize = 16f
+                text = "${f.format(o.optLong("t"))}  $name\n${o.optString("k")}  |  $st" })
+            val b = LinearLayout(this)
+            for (x in listOf("تم الرد", "دخل الطلب", "لا يلزم"))
+                b.addView(Button(this).apply { text = x; textSize = 12f
+                    setOnClickListener { ChatLog.set(this@ChatsActivity, d, name, x); show() } })
+            box.addView(b)
+            list.addView(box, LinearLayout.LayoutParams(-1, -2).apply { setMargins(0, 0, 0, 10) })
+        }
+        if (rows.isEmpty()) list.addView(TextView(this).apply { text = "لا توجد محادثات مسجلة" })
     }
 }

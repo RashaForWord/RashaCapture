@@ -165,6 +165,11 @@ class CaptureService : AccessibilityService() {
         val wait = (20_000..60_000).random().toLong()   // human-like pause before every reply
         status = "price ready for $customer, sending in ${wait / 1000}s"
         val ctx = this
+        // keep the CPU awake during the pause: without this the phone sleeps and the reply waits until someone wakes it
+        val wl = try {
+            (getSystemService(POWER_SERVICE) as PowerManager).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "rasha:send")
+                .also { it.acquire(wait + 60_000) }
+        } catch (e: Exception) { null }
         Thread {
             try { Thread.sleep(wait) } catch (e: InterruptedException) {}
             val err = Notifier.reply(ctx, reply, tpl)
@@ -173,6 +178,7 @@ class CaptureService : AccessibilityService() {
                 status = "send failed: $err"; ChatLog.mark(ctx, customer, "فشل الإرسال")
                 Notifier.post(ctx, "لم يصل الرد: $customer", "السعر $price فرنك. أرسله يدويا.")
             }
+            try { if (wl?.isHeld == true) wl.release() } catch (e: Exception) {}
         }.start()
     }
 

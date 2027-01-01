@@ -15,7 +15,7 @@ class WaListener : NotificationListenerService() {
         @Volatile var connected = false
         @Volatile var last = "no WhatsApp link seen yet"
         private val seen = LinkedHashMap<String, Long>()   // link -> time, to ignore repeated notifications
-        private const val DEDUPE_MS = 10 * 60 * 1000L
+        private const val DEDUPE_MS = 2 * 60 * 1000L   // only guards against re-posted notifications; a customer may resend a link after editing her cart
         private val linkRe = Regex("https?://[^\\s]*shein[^\\s]*", RegexOption.IGNORE_CASE)
         private val packages = setOf("com.whatsapp.w4b")   // Business only: personal WhatsApp is never touched
     }

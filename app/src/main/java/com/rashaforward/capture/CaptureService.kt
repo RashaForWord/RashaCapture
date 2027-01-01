@@ -34,6 +34,7 @@ class CaptureService : AccessibilityService() {
     }
 
     private val DEFAULT_MSG = "سعر سلتك {price} فرنك جيبوتي. السعر لقطعة واحدة من كل صنف، وإن أردتِ أكثر من قطعة فأخبريني بالكمية. هل أطلبها لك؟"
+    private val DEFAULT_MSG_UPDATE = "تم تحديث سلتك، والسعر الجديد {price} فرنك جيبوتي. السعر لقطعة واحدة من كل صنف. هل أطلبها لك؟"
     private val worker = Executors.newSingleThreadExecutor()
     private val main = Executors.newSingleThreadExecutor()
 
@@ -138,7 +139,11 @@ class CaptureService : AccessibilityService() {
             Notifier.post(this, "سعر جاهز: $customer", "$price فرنك. لا يوجد إشعار رد، أرسل يدويا.")
             return
         }
-        val tpl = Uploader.prefs(this).getString("msg", "").orEmpty().ifEmpty { DEFAULT_MSG }
+        val pr = Uploader.prefs(this)
+        val lastKey = "last_${ChatLog.today()}_$customer"
+        val again = pr.contains(lastKey)          // she was priced earlier today: this is a revised cart
+        pr.edit().putInt(lastKey, out.djf).apply()
+        val tpl = if (again) DEFAULT_MSG_UPDATE else pr.getString("msg", "").orEmpty().ifEmpty { DEFAULT_MSG }
         val wait = (20_000..60_000).random().toLong()   // human-like pause before every reply
         status = "price ready for $customer, sending in ${wait / 1000}s"
         val ctx = this

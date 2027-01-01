@@ -35,6 +35,7 @@ class CaptureService : AccessibilityService() {
 
     private val DEFAULT_MSG = "سعر سلتك {price} فرنك جيبوتي. السعر لقطعة واحدة من كل صنف، وإن أردتِ أكثر من قطعة فأخبريني بالكمية. هل أطلبها لك؟"
     private val DEFAULT_MSG_UPDATE = "تم تحديث سلتك، والسعر الجديد {price} فرنك جيبوتي. السعر لقطعة واحدة من كل صنف. هل أطلبها لك؟"
+    private val MSG_SAME = "سلتك كما هي، وسعرها {price} فرنك جيبوتي. هل أطلبها لك؟"
     private val worker = Executors.newSingleThreadExecutor()
     private val main = Executors.newSingleThreadExecutor()
 
@@ -141,9 +142,13 @@ class CaptureService : AccessibilityService() {
         }
         val pr = Uploader.prefs(this)
         val lastKey = "last_${ChatLog.today()}_$customer"
-        val again = pr.contains(lastKey)          // she was priced earlier today: this is a revised cart
+        val prevDjf = if (pr.contains(lastKey)) pr.getInt(lastKey, -1) else -1   // earlier price today, if any
         pr.edit().putInt(lastKey, out.djf).apply()
-        val tpl = if (again) DEFAULT_MSG_UPDATE else pr.getString("msg", "").orEmpty().ifEmpty { DEFAULT_MSG }
+        val tpl = when {
+            prevDjf < 0 -> pr.getString("msg", "").orEmpty().ifEmpty { DEFAULT_MSG }
+            prevDjf == out.djf -> MSG_SAME            // resent link, same total: the cart did not change
+            else -> DEFAULT_MSG_UPDATE                // total changed: items added or removed
+        }
         val wait = (20_000..60_000).random().toLong()   // human-like pause before every reply
         status = "price ready for $customer, sending in ${wait / 1000}s"
         val ctx = this

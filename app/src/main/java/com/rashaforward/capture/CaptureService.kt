@@ -155,7 +155,7 @@ class CaptureService : AccessibilityService() {
             append("المجموع: $${usd(out.totalUsd)}\n")
             append("──────────\n")
             append("× 178\n")
-            append("السعر النهائي: $price فرنك")
+            append("*السعر النهائي: $price فرنك*")
         }
         val tpl = when {
             prevDjf < 0 -> "$card\nوإن أردتِ كمية أكبر من صنف فأخبريني. هل أطلبها لك؟"

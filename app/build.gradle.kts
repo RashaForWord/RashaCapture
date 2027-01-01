@@ -13,6 +13,21 @@ android {
         versionName = "0.1"
         buildConfigField("String", "SUPABASE_KEY", "\"${System.getenv("SUPABASE_KEY") ?: ""}\"")
     }
+    signingConfigs {
+        // Codemagic injects the uploaded keystore through these variables; nothing secret lives in the repo.
+        val ksPath = System.getenv("CM_KEYSTORE_PATH")
+        if (ksPath != null) create("fixed") {
+            storeFile = file(ksPath)
+            storePassword = System.getenv("CM_KEYSTORE_PASSWORD")
+            keyAlias = System.getenv("CM_KEY_ALIAS")
+            keyPassword = System.getenv("CM_KEY_PASSWORD")
+        }
+    }
+    buildTypes {
+        getByName("debug") {
+            signingConfigs.findByName("fixed")?.let { signingConfig = it }
+        }
+    }
     buildFeatures { buildConfig = true }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

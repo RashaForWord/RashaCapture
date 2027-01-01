@@ -7,6 +7,8 @@ workflows:
       groups:
         - supabase
       java: 17
+    android_signing:
+      - rasha_keystore
     scripts:
       - name: Build debug APK
         script: gradle assembleDebug

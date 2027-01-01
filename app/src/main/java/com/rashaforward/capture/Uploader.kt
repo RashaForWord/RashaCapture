@@ -4,7 +4,7 @@ import android.content.Context
 import java.net.HttpURLConnection
 import java.net.URL
 
-data class PriceOut(val line: String, val ok: Boolean = false, val djf: Int = 0, val reasons: String = "", val offersUsd: Double = 0.0)
+data class PriceOut(val line: String, val ok: Boolean = false, val djf: Int = 0, val reasons: String = "", val offersUsd: Double = 0.0, val retailUsd: Double = 0.0, val totalUsd: Double = 0.0, val count: Int = 0)
 
 object Uploader {
     fun prefs(c: Context) = c.getSharedPreferences("cfg", Context.MODE_PRIVATE)
@@ -56,7 +56,7 @@ object Uploader {
             val reasons = j.optJSONArray("reasons")?.join(",")?.replace("\"", "") ?: ""
             val rev = j.optBoolean("review")
             PriceOut("PRICE ${j.optInt("djf")} DJF items=${j.optInt("count")} usd=${j.optDouble("total_usd")} offers=${j.optDouble("offers_pct")}% " +
-                (if (rev) "REVIEW[$reasons]" else "ok"), !rev, j.optInt("djf"), reasons, j.optDouble("offers_usd", 0.0))
+                (if (rev) "REVIEW[$reasons]" else "ok"), !rev, j.optInt("djf"), reasons, j.optDouble("offers_usd", 0.0), j.optDouble("retail_usd", 0.0), j.optDouble("total_usd", 0.0), j.optInt("count"))
         } catch (e: Exception) { PriceOut("price error ${e.toString().take(80)}") } finally { con.disconnect() }
     }
 }

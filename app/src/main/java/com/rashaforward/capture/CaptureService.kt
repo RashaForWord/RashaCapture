@@ -144,19 +144,21 @@ class CaptureService : AccessibilityService() {
         val lastKey = "last_${ChatLog.today()}_$customer"
         val prevDjf = if (pr.contains(lastKey)) pr.getInt(lastKey, -1) else -1   // earlier price today, if any
         pr.edit().putInt(lastKey, out.djf).apply()
-        val nf = java.text.NumberFormat.getInstance(java.util.Locale.US)
-        val offersDjf = Math.round(out.offersUsd * 178 / 100.0).toInt() * 100     // nearest 100, so total - offers = final exactly
+        fun usd(x: Double) = String.format(java.util.Locale.US, "%.2f", x)
         val card = buildString {
             append("RashaForward\n")
-            if (offersDjf > 0) {
-                append("الإجمالي: ${nf.format(out.djf + offersDjf)} فرنك\n")
-                append("العروض: ${nf.format(offersDjf)} فرنك\n")
-                append("──────────\n")
+            append("عدد القطع: ${out.count}\n")
+            if (out.offersUsd > 0.004) {
+                append("الإجمالي: $${usd(out.retailUsd)}\n")
+                append("العروض: -$${usd(out.offersUsd)}\n")
             }
+            append("المجموع: $${usd(out.totalUsd)}\n")
+            append("──────────\n")
+            append("× 178\n")
             append("السعر النهائي: $price فرنك")
         }
         val tpl = when {
-            prevDjf < 0 -> "$card\nالسعر لقطعة واحدة من كل صنف، وإن أردتِ أكثر من قطعة فأخبريني بالكمية. هل أطلبها لك؟"
+            prevDjf < 0 -> "$card\nوإن أردتِ كمية أكبر من صنف فأخبريني. هل أطلبها لك؟"
             prevDjf == out.djf -> "سلتك كما هي.\n$card\nهل أطلبها لك؟"
             else -> "تم تحديث سلتك.\n$card\nهل أطلبها لك؟"
         }

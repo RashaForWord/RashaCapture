@@ -76,10 +76,21 @@ class CaptureService : AccessibilityService() {
         // first frame: wait until the cart is on screen (not white) and has stopped changing
         var prev: Bitmap? = null
         val t0 = System.currentTimeMillis()
-        while (System.currentTimeMillis() - t0 < 45000 && prev == null) {
-            Thread.sleep(1500)
-            val b = settle(6000)
-            if (b != null && sheinInFront()) prev = b
+        var lastPkg = ""
+        while (System.currentTimeMillis() - t0 < 60000 && prev == null) {
+            Thread.sleep(1000)
+            val pkg = frontPkg()
+            if ((pkg ?: "null") != lastPkg) { lastPkg = pkg ?: "null"; status = "front=$lastPkg" }
+            val elapsed = System.currentTimeMillis() - t0
+            if (pkg != null && pkg != "com.zzkko" && !pkg.contains("whatsapp") && pkg != packageName) {
+                // Probably the "open with" chooser (original Shein vs dual-app copy): pick the first Shein entry.
+                if (clickText(listOf("مرة واحدة", "Just once"))) { status = "chooser: just once"; continue }
+                if (clickText(listOf("SHEIN"))) { status = "chooser: picked first SHEIN"; continue }
+            }
+            if (pkg == "com.zzkko" || (pkg == null && elapsed > 20000)) {
+                val b = settle(6000)
+                if (b != null) prev = b
+            }
         }
         if (prev == null) { status = "error: cart did not load"; return }
         var atEnd = cartEnds(prev)
@@ -118,10 +129,21 @@ class CaptureService : AccessibilityService() {
         return prev
     }
 
-    // Guards against capturing WhatsApp or the home screen when Shein did not come to the front.
-    private fun sheinInFront(): Boolean {
-        val r = rootInActiveWindow ?: return true
-        return try { r.packageName == "com.zzkko" } finally { r.recycle() }
+    private fun frontPkg(): String? {
+        val r = rootInActiveWindow ?: return null
+        return try { r.packageName?.toString() } finally { r.recycle() }
+    }
+
+    private fun clickText(texts: List<String>): Boolean {
+        val r = rootInActiveWindow ?: return false
+        try {
+            for (t in texts) for (n in r.findAccessibilityNodeInfosByText(t).orEmpty()) {
+                var c: AccessibilityNodeInfo? = n
+                while (c != null && !c.isClickable) c = c.parent
+                if (c != null && c.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true
+            }
+        } finally { r.recycle() }
+        return false
     }
 
     private fun cartEnds(b: Bitmap): Boolean = endMarker() || gridAtBottom(b) || greenEnd(b)

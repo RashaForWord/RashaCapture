@@ -11,6 +11,7 @@ android {
         targetSdk = 34
         versionCode = 1
         versionName = "0.1"
+        buildConfigField("String", "COMMIT", "\"${System.getenv("CM_COMMIT")?.take(7) ?: "local"}\"")
         buildConfigField("String", "SUPABASE_KEY", "\"${System.getenv("SUPABASE_KEY") ?: ""}\"")
     }
     signingConfigs {

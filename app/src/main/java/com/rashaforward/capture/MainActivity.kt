@@ -43,7 +43,7 @@ class MainActivity : Activity() {
     }
 
     private fun refresh() {
-        info.text = "accessibility: ${if (CaptureService.instance != null) "ON" else "OFF"}\n" +
+        info.text = "build: ${BuildConfig.COMMIT}\naccessibility: ${if (CaptureService.instance != null) "ON" else "OFF"}\n" +
             "notification access: ${if (WaListener.connected) "ON" else "OFF"}\n" +
             "display over apps: ${if (Settings.canDrawOverlays(this)) "ON" else "OFF"}\n" +
             "last WhatsApp link: ${WaListener.last}\n" +

@@ -56,7 +56,9 @@ class CaptureService : AccessibilityService() {
     private fun run(link: String, customer: String) {
         val job = System.currentTimeMillis().toString()
         val wl = wake()
+        keepScreenOn(true)
         try { capture(job, link, customer) } finally {
+            keepScreenOn(false)
             try { if (wl?.isHeld == true) wl.release() } catch (e: Exception) {}
             performGlobalAction(GLOBAL_ACTION_HOME)
         }
@@ -89,11 +91,11 @@ class CaptureService : AccessibilityService() {
             }
             if (pkg == "com.zzkko" || (pkg == null && elapsed > 20000)) {
                 val b = settle(6000)
-                if (b != null) prev = b
+                if (b != null && looksLikeCart(b)) prev = b
             }
         }
         if (prev == null) { status = "error: cart did not load"; return }
-        var atEnd = cartEnds(prev)
+        var atEnd = false   // never trust end markers on the first frame; a no-change swipe ends tiny carts
         var n = 1
         upload(job, n, prev)
         if (failed) return
@@ -127,6 +129,47 @@ class CaptureService : AccessibilityService() {
             Thread.sleep(300)
         }
         return prev
+    }
+
+    // The shared cart lists items with a photo column at the right edge; splash and loading screens do not.
+    private fun looksLikeCart(b: Bitmap): Boolean {
+        var non = 0; var total = 0
+        var y = (b.height * 0.18).toInt()
+        while (y < b.height * 0.82) {
+            var x = (b.width * 0.80).toInt()
+            while (x < b.width * 0.95) {
+                val c = b.getPixel(x, y); total++
+                if (!((c shr 16 and 255) > 235 && (c shr 8 and 255) > 235 && (c and 255) > 235)) non++
+                x += 8
+            }
+            y += 8
+        }
+        return total > 0 && non > total * 0.30
+    }
+
+    private var overlay: android.view.View? = null
+    // A 1px accessibility overlay with KEEP_SCREEN_ON stops the screen from timing out mid-job.
+    private fun keepScreenOn(on: Boolean) {
+        val latch = CountDownLatch(1)
+        android.os.Handler(mainLooper).post {
+            try {
+                val wm = getSystemService(WINDOW_SERVICE) as android.view.WindowManager
+                if (on && overlay == null) {
+                    val lp = android.view.WindowManager.LayoutParams(1, 1,
+                        android.view.WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                        android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON or
+                            android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                            android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
+                        android.graphics.PixelFormat.TRANSLUCENT)
+                    val v = android.view.View(this)
+                    wm.addView(v, lp); overlay = v
+                } else if (!on) {
+                    overlay?.let { wm.removeView(it) }; overlay = null
+                }
+            } catch (e: Exception) {}
+            latch.countDown()
+        }
+        latch.await(2, TimeUnit.SECONDS)
     }
 
     private fun frontPkg(): String? {

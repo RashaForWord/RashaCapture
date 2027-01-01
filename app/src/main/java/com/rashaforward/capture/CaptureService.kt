@@ -8,10 +8,12 @@ import android.graphics.Path
 import android.content.ContentValues
 import android.net.Uri
 import android.os.Environment
+import android.os.PowerManager
 import android.provider.MediaStore
 import android.view.Display
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
@@ -31,47 +33,108 @@ class CaptureService : AccessibilityService() {
     override fun onInterrupt() {}
     override fun onDestroy() { instance = null; super.onDestroy() }
 
-    fun startJob(link: String) {
-        worker.execute { runCatching { run(link) }.onFailure { status = "error: ${it.message}" } }
+    // Jobs are serialized by the single-thread executor, so several WhatsApp links queue up safely.
+    fun startJob(link: String, customer: String = "manual") {
+        worker.execute { runCatching { run(link, customer) }.onFailure { status = "error: ${it.message}" } }
     }
 
-    private fun run(link: String) {
+    @Suppress("DEPRECATION")
+    private fun wake(): PowerManager.WakeLock? = try {
+        (getSystemService(POWER_SERVICE) as PowerManager).newWakeLock(
+            PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP, "rasha:capture"
+        ).also { it.acquire(240_000) }
+    } catch (e: Exception) { null }
+
+    private fun run(link: String, customer: String) {
         val job = System.currentTimeMillis().toString()
+        val wl = wake()
+        try { capture(job, link, customer) } finally {
+            try { if (wl?.isHeld == true) wl.release() } catch (e: Exception) {}
+            performGlobalAction(GLOBAL_ACTION_HOME)
+        }
+    }
+
+    private fun capture(job: String, link: String, customer: String) {
         status = "opening"
+        failed = false
         startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link)).apply {
             setPackage("com.zzkko"); addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         })
-        // smart wait: until screen is not blank/white (max 45s)
-        var first: Bitmap? = null
+        // first frame: wait until the cart is on screen (not white) and has stopped changing
+        var prev: Bitmap? = null
         val t0 = System.currentTimeMillis()
-        while (System.currentTimeMillis() - t0 < 45000) {
-            Thread.sleep(2000)
-            val b = shot() ?: continue
-            if (!mostlyWhite(b)) { first = b; break }
-        }
-        if (first == null) { status = "error: cart did not load"; return }
-        Thread.sleep(1500)
-        var prev: Bitmap = first
-        for (i in 0 until 6) {
-            val b = shot() ?: continue
-            if (!mostlyWhite(b)) { prev = b; break }
+        while (System.currentTimeMillis() - t0 < 45000 && prev == null) {
             Thread.sleep(1500)
+            prev = settle(6000)
         }
-        var atEnd = endMarker() || gridAtBottom(prev)
+        if (prev == null) { status = "error: cart did not load"; return }
+        var atEnd = cartEnds(prev)
         var n = 1
-        failed = false
         upload(job, n, prev)
         if (failed) return
+        var reason = "limit"
         while (!atEnd && n < 40) {
-            swipe(); Thread.sleep(2000)
-            val cur = shot() ?: break
-            atEnd = endMarker() || gridAtBottom(cur)
-            if (sig(cur) == sig(prev)) break   // screen did not change
+            swipe()
+            val cur = settle(3500) ?: break
+            if (sig(cur) == sig(prev!!)) { reason = "nochange"; break }   // screen did not move: list ended
+            atEnd = cartEnds(cur)
             n++; upload(job, n, cur); prev = cur
             if (failed) return
             status = "captured $n"
         }
-        status = "done job=$job shots=$n end=${if (atEnd) "marker" else "nochange/limit"}"
+        if (atEnd) reason = "end-detected"
+        val meta = JSONObject().put("job", job).put("customer", customer).put("link", link)
+            .put("shots", n).put("end", reason).put("at", System.currentTimeMillis())
+        Uploader.put(this, "$job/meta.json", meta.toString().toByteArray(), "application/json")
+        status = "done job=$job shots=$n end=$reason"
+    }
+
+    // Takes shots until two consecutive ones are identical (scrolling and image loading finished).
+    private fun settle(maxMs: Long): Bitmap? {
+        val t0 = System.currentTimeMillis()
+        var prev: Bitmap? = null
+        while (System.currentTimeMillis() - t0 < maxMs) {
+            val cur = shot()
+            if (cur != null && !mostlyWhite(cur)) {
+                if (prev != null && sig(cur) == sig(prev)) return cur
+                prev = cur
+            }
+            Thread.sleep(300)
+        }
+        return prev
+    }
+
+    private fun cartEnds(b: Bitmap): Boolean = endMarker() || gridAtBottom(b) || greenEnd(b)
+
+    private fun isGreen(c: Int): Boolean {
+        val r = c shr 16 and 255; val g = c shr 8 and 255; val bl = c and 255
+        return g > 95 && g > r + 40 && g > bl + 20
+    }
+
+    // The "Security & Privacy" card has a green title and a green lock icon on the same row.
+    // Product photos sit at x > 77%, so the title zone (55%-78%) holds only text on a cart row.
+    private fun greenEnd(b: Bitmap): Boolean {
+        val w = b.width; val h = b.height
+        var title = 0
+        var y = (h * 0.20).toInt()
+        while (y < h * 0.88) {
+            var x = (w * 0.55).toInt()
+            while (x < w * 0.78) { if (isGreen(b.getPixel(x, y))) title++; x += 3 }
+            y += 3
+        }
+        if (title >= 25) return true
+        // fallback: a small compact green blob at the right edge = the lock icon
+        var cnt = 0; var minX = w; var maxX = 0; var minY = h; var maxY = 0
+        y = (h * 0.20).toInt()
+        while (y < h * 0.88) {
+            var x = (w * 0.90).toInt()
+            while (x < w * 0.98) {
+                if (isGreen(b.getPixel(x, y))) { cnt++; if (x < minX) minX = x; if (x > maxX) maxX = x; if (y < minY) minY = y; if (y > maxY) maxY = y }
+                x += 2
+            }
+            y += 2
+        }
+        return cnt >= 15 && (maxX - minX) <= w * 0.06 && (maxY - minY) <= h * 0.04
     }
 
     // true when the screen shows the end of the cart list: "Security & Privacy" or "You may also like"
@@ -84,14 +147,16 @@ class CaptureService : AccessibilityService() {
     }
 
     // "You may also like" = a grid of two big photos side by side. In the cart list the left side is plain white.
-    private fun gridAtBottom(b: Bitmap): Boolean {
+    private fun gridAtBottom(b: Bitmap): Boolean = gridBand(b, 0.45, 0.85) || gridBand(b, 0.68, 0.85)
+
+    private fun gridBand(b: Bitmap, from: Double, to: Double): Boolean {
         fun nonWhite(x: Int, y: Int): Boolean {
             val c = b.getPixel(x, y)
             return !((c shr 16 and 255) > 235 && (c shr 8 and 255) > 235 && (c and 255) > 235)
         }
         var left = 0; var right = 0; var total = 0
         for (i in 0 until 60) {
-            val y = (b.height * (0.45 + 0.40 * i / 60)).toInt()
+            val y = (b.height * (from + (to - from) * i / 60)).toInt()
             total++
             if (nonWhite((b.width * 0.25).toInt(), y)) left++
             if (nonWhite((b.width * 0.75).toInt(), y)) right++

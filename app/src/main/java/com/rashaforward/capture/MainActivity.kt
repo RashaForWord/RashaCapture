@@ -2,6 +2,7 @@ package com.rashaforward.capture
 
 import android.app.Activity
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
 import android.widget.*
@@ -23,13 +24,31 @@ class MainActivity : Activity() {
         val link = field("Shein cart link", "link")
         fun save() = p.edit().putString("url", url.text.toString().trim())
             .putString("key", key.text.toString().trim()).apply()
-        col.addView(Button(this).apply { text = "1) Enable accessibility service"; setOnClickListener {
-            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) } })
-        col.addView(Button(this).apply { text = "2) Save & capture cart"; setOnClickListener {
-            save(); start(link.text.toString().trim()) } })
+        fun btn(t: String, f: () -> Unit) = col.addView(Button(this).apply { text = t; setOnClickListener { f() } })
+        btn("1) Enable accessibility service") { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+        btn("2) Enable notification access (WhatsApp)") { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
+        btn("3) Allow display over other apps") {
+            startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+        }
+        col.addView(CheckBox(this).apply {
+            text = "Auto-capture Shein links from WhatsApp Business"
+            isChecked = p.getBoolean("auto", true)
+            setOnCheckedChangeListener { _, v -> p.edit().putBoolean("auto", v).apply() }
+        })
+        btn("Save & capture this cart now") { save(); start(link.text.toString().trim()) }
         info = TextView(this); col.addView(info)
         setContentView(ScrollView(this).apply { addView(col) })
         handleShare(intent, link)
+        refresh()
+    }
+
+    private fun refresh() {
+        info.text = "accessibility: ${if (CaptureService.instance != null) "ON" else "OFF"}\n" +
+            "notification access: ${if (WaListener.connected) "ON" else "OFF"}\n" +
+            "display over apps: ${if (Settings.canDrawOverlays(this)) "ON" else "OFF"}\n" +
+            "last WhatsApp link: ${WaListener.last}\n" +
+            "status: ${CaptureService.status}"
+        info.postDelayed({ refresh() }, 1500)
     }
 
     private fun handleShare(i: Intent?, link: EditText) {
@@ -41,12 +60,8 @@ class MainActivity : Activity() {
 
     private fun start(l: String) {
         val svc = CaptureService.instance
-        info.text = if (svc == null) "Accessibility service is not enabled" else {
-            if (l.isEmpty()) "Enter a link" else { svc.startJob(l); "Started - watch status below" }
-        }
-        info.postDelayed(object : Runnable { override fun run() {
-            info.text = "status: ${CaptureService.status}"
-            if (!CaptureService.status.startsWith("done") && !CaptureService.status.startsWith("error")) info.postDelayed(this, 1500)
-        } }, 1500)
+        if (svc == null) { CaptureService.status = "error: accessibility service is not enabled"; return }
+        if (l.isEmpty()) { CaptureService.status = "error: enter a link"; return }
+        svc.startJob(l)
     }
 }

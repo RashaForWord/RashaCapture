@@ -10,7 +10,7 @@ object Uploader {
     // Supabase Storage: bucket "captures" must exist; key = anon key (or a service key kept only on this phone)
     @Volatile var lastError: String = ""
 
-    fun put(c: Context, path: String, data: ByteArray): Boolean {
+    fun put(c: Context, path: String, data: ByteArray, type: String = "image/png"): Boolean {
         val p = prefs(c)
         val base = p.getString("url", "")?.trimEnd('/') ?: return false
         val key = p.getString("key", "") ?: return false
@@ -20,7 +20,7 @@ object Uploader {
             con.requestMethod = "POST"; con.doOutput = true
             con.setRequestProperty("apikey", key)
             if (key.startsWith("eyJ")) con.setRequestProperty("Authorization", "Bearer $key")
-            con.setRequestProperty("Content-Type", "image/png")
+            con.setRequestProperty("Content-Type", type)
             con.setRequestProperty("x-upsert", "true")
             con.outputStream.use { it.write(data) }
             val code = con.responseCode

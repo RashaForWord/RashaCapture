@@ -1,0 +1,59 @@
+package com.rashaforward.capture
+
+import android.app.Notification
+import android.os.Bundle
+import android.service.notification.NotificationListenerService
+import android.service.notification.StatusBarNotification
+
+/**
+ * Watches WhatsApp Business notifications and starts a capture job for every Shein cart link.
+ * Nothing else from the notification is stored or uploaded: only the customer's display name
+ * and the link travel with the job, and only when a link is found.
+ */
+class WaListener : NotificationListenerService() {
+    companion object {
+        @Volatile var connected = false
+        @Volatile var last = "no WhatsApp link seen yet"
+        private val seen = LinkedHashMap<String, Long>()   // link -> time, to ignore repeated notifications
+        private const val DEDUPE_MS = 30 * 60 * 1000L
+        private val linkRe = Regex("https?://[^\\s]*shein[^\\s]*", RegexOption.IGNORE_CASE)
+        private val packages = setOf("com.whatsapp.w4b", "com.whatsapp")
+    }
+
+    override fun onListenerConnected() { connected = true }
+    override fun onListenerDisconnected() { connected = false }
+
+    override fun onNotificationPosted(sbn: StatusBarNotification) {
+        if (sbn.packageName !in packages) return
+        val n = sbn.notification ?: return
+        if (n.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
+        if (!Uploader.prefs(this).getBoolean("auto", true)) return
+
+        val ex = n.extras
+        val title = ex.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
+        val texts = mutableListOf<String>()
+        ex.getCharSequence(Notification.EXTRA_TEXT)?.let { texts += it.toString() }
+        ex.getCharSequence(Notification.EXTRA_BIG_TEXT)?.let { texts += it.toString() }
+        ex.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)?.forEach { texts += it.toString() }
+        @Suppress("DEPRECATION")
+        ex.getParcelableArray(Notification.EXTRA_MESSAGES)?.forEach {
+            (it as? Bundle)?.getCharSequence("text")?.let { t -> texts += t.toString() }
+        }
+
+        val links = texts.flatMap { linkRe.findAll(it).map { m -> m.value.trimEnd('.', ',', ')', '،') }.toList() }.distinct()
+        if (links.isEmpty()) return
+
+        val now = System.currentTimeMillis()
+        synchronized(seen) {
+            seen.entries.removeAll { now - it.value > DEDUPE_MS }
+            for (l in links) {
+                if (seen.containsKey(l)) continue
+                seen[l] = now
+                val svc = CaptureService.instance
+                if (svc == null) { last = "link from $title but accessibility service is off"; continue }
+                last = "link from $title at ${java.text.SimpleDateFormat("HH:mm:ss").format(now)}"
+                svc.startJob(l, title)
+            }
+        }
+    }
+}

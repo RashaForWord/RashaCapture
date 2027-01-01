@@ -10,11 +10,14 @@ object Uploader {
     // Supabase Storage: bucket "captures" must exist; key = anon key (or a service key kept only on this phone)
     @Volatile var lastError: String = ""
 
+    const val DEFAULT_URL = "https://rgtxpujeeurmkvldnrdn.supabase.co"
+
     fun put(c: Context, path: String, data: ByteArray, type: String = "image/png"): Boolean {
         val p = prefs(c)
-        val base = p.getString("url", "")?.trimEnd('/') ?: return false
-        val key = p.getString("key", "") ?: return false
-        if (base.isEmpty() || key.isEmpty()) return false
+        // Defaults apply when the fields were never saved by hand (auto mode from WhatsApp).
+        val base = p.getString("url", "").orEmpty().ifEmpty { DEFAULT_URL }.trimEnd('/')
+        val key = p.getString("key", "").orEmpty().ifEmpty { BuildConfig.SUPABASE_KEY }
+        if (key.isEmpty()) { lastError = "no Supabase key (not saved and not built in)"; return false }
         val con = URL("$base/storage/v1/object/captures/$path").openConnection() as HttpURLConnection
         return try {
             con.requestMethod = "POST"; con.doOutput = true

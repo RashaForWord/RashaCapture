@@ -78,7 +78,8 @@ class CaptureService : AccessibilityService() {
         val t0 = System.currentTimeMillis()
         while (System.currentTimeMillis() - t0 < 45000 && prev == null) {
             Thread.sleep(1500)
-            prev = settle(6000)
+            val b = settle(6000)
+            if (b != null && sheinInFront()) prev = b
         }
         if (prev == null) { status = "error: cart did not load"; return }
         var atEnd = cartEnds(prev)
@@ -115,6 +116,12 @@ class CaptureService : AccessibilityService() {
             Thread.sleep(300)
         }
         return prev
+    }
+
+    // Guards against capturing WhatsApp or the home screen when Shein did not come to the front.
+    private fun sheinInFront(): Boolean {
+        val r = rootInActiveWindow ?: return true
+        return try { r.packageName == "com.zzkko" } finally { r.recycle() }
     }
 
     private fun cartEnds(b: Bitmap): Boolean = endMarker() || gridAtBottom(b) || greenEnd(b)

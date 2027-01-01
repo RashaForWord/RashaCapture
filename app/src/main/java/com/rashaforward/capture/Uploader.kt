@@ -49,7 +49,7 @@ object Uploader {
             con.outputStream.use { it.write("{\"job\":\"$job\"}".toByteArray()) }
             val code = con.responseCode
             val body = (if (code in 200..299) con.inputStream else con.errorStream).bufferedReader().readText()
-            if (code !in 200..299) return "price HTTP $code ${body.take(100)}"
+            if (code !in 200..299) return "price HTTP $code ${body.take(260)}"
             val j = org.json.JSONObject(body)
             val reasons = j.optJSONArray("reasons")?.join(",")?.replace("\"", "") ?: ""
             "PRICE ${j.optInt("djf")} DJF items=${j.optInt("count")} usd=${j.optDouble("total_usd")} offers=${j.optDouble("offers_pct")}% " +

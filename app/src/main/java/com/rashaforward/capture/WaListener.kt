@@ -33,6 +33,8 @@ class WaListener : NotificationListenerService() {
     private val h = android.os.Handler(android.os.Looper.getMainLooper())
     private val tick = object : Runnable {
         override fun run() {
+            if (CaptureService.instance == null)
+                Notifier.post(this@WaListener, "الأتمتة متوقفة", "خدمة إمكانية الوصول مطفأة، ولن تُعالج الروابط. افتح التطبيق وفعّلها.", 8)
             val n = ChatLog.overdue(this@WaListener, 2 * 3600_000L)
             if (n > 0) Notifier.post(this@WaListener, "$n محادثات بلا حالة", "مضى عليها أكثر من ساعتين. افتح جدول المحادثات.", 7)
             h.postDelayed(this, 30 * 60_000L)
@@ -96,7 +98,12 @@ class WaListener : NotificationListenerService() {
                 if (seen.containsKey(l)) continue
                 seen[l] = now
                 val svc = CaptureService.instance
-                if (svc == null) { last = "link from $title but accessibility service is off"; continue }
+                if (svc == null) {
+                    last = "link from $title but accessibility service is off"
+                    ChatLog.mark(this, title, "لم يُقرأ")
+                    Notifier.post(this, "الأتمتة متوقفة", "وصل رابط من $title ولم يُعالج لأن خدمة إمكانية الوصول مطفأة. افتح التطبيق وفعّلها.", 8)
+                    continue
+                }
                 last = "link from $title at ${java.text.SimpleDateFormat("HH:mm:ss").format(now)}"
                 svc.startJob(l, title, replyAction(n))
             }

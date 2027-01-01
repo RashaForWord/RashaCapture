@@ -22,7 +22,15 @@ import java.util.concurrent.TimeUnit
 class CaptureService : AccessibilityService() {
     companion object {
         @Volatile var instance: CaptureService? = null
+        val log = ArrayDeque<String>()
         @Volatile var status: String = "idle"
+            set(v) {
+                field = v
+                synchronized(log) {
+                    log.addLast(java.text.SimpleDateFormat("HH:mm:ss").format(java.util.Date()) + " " + v)
+                    while (log.size > 8) log.removeFirst()
+                }
+            }
     }
 
     private val worker = Executors.newSingleThreadExecutor()
@@ -57,9 +65,14 @@ class CaptureService : AccessibilityService() {
     private fun capture(job: String, link: String, customer: String) {
         status = "opening"
         failed = false
-        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link)).apply {
+        // Explicit component: skips the chooser between the original Shein and the Xiaomi dual-app clone.
+        val open = Intent(Intent.ACTION_VIEW, Uri.parse(link)).apply {
             setPackage("com.zzkko"); addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        })
+        }
+        packageManager.queryIntentActivities(open, 0).firstOrNull()?.let {
+            open.setClassName(it.activityInfo.packageName, it.activityInfo.name)
+        }
+        startActivity(open)
         // first frame: wait until the cart is on screen (not white) and has stopped changing
         var prev: Bitmap? = null
         val t0 = System.currentTimeMillis()

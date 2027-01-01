@@ -47,7 +47,7 @@ class MainActivity : Activity() {
             "notification access: ${if (WaListener.connected) "ON" else "OFF"}\n" +
             "display over apps: ${if (Settings.canDrawOverlays(this)) "ON" else "OFF"}\n" +
             "last WhatsApp link: ${WaListener.last}\n" +
-            "status: ${CaptureService.status}"
+            "log:\n" + synchronized(CaptureService.log) { CaptureService.log.joinToString("\n") }
         info.postDelayed({ refresh() }, 1500)
     }
 

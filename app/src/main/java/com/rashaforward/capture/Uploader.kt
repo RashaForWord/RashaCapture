@@ -4,6 +4,8 @@ import android.content.Context
 import java.net.HttpURLConnection
 import java.net.URL
 
+data class PriceOut(val line: String, val ok: Boolean = false, val djf: Int = 0, val reasons: String = "")
+
 object Uploader {
     fun prefs(c: Context) = c.getSharedPreferences("cfg", Context.MODE_PRIVATE)
 
@@ -35,7 +37,7 @@ object Uploader {
     }
 
     // Calls the price-cart edge function; returns a one-line summary for the log.
-    fun price(c: Context, job: String): String {
+    fun price(c: Context, job: String): PriceOut {
         val p = prefs(c)
         val base = p.getString("url", "").orEmpty().ifEmpty { DEFAULT_URL }.trimEnd('/')
         val key = p.getString("key", "").orEmpty().ifEmpty { BuildConfig.SUPABASE_KEY }
@@ -49,11 +51,12 @@ object Uploader {
             con.outputStream.use { it.write("{\"job\":\"$job\"}".toByteArray()) }
             val code = con.responseCode
             val body = (if (code in 200..299) con.inputStream else con.errorStream).bufferedReader().readText()
-            if (code !in 200..299) return "price HTTP $code ${body.take(260)}"
+            if (code !in 200..299) return PriceOut("price HTTP $code ${body.take(260)}")
             val j = org.json.JSONObject(body)
             val reasons = j.optJSONArray("reasons")?.join(",")?.replace("\"", "") ?: ""
-            "PRICE ${j.optInt("djf")} DJF items=${j.optInt("count")} usd=${j.optDouble("total_usd")} offers=${j.optDouble("offers_pct")}% " +
-                (if (j.optBoolean("review")) "REVIEW[$reasons]" else "ok")
-        } catch (e: Exception) { "price error ${e.toString().take(80)}" } finally { con.disconnect() }
+            val rev = j.optBoolean("review")
+            PriceOut("PRICE ${j.optInt("djf")} DJF items=${j.optInt("count")} usd=${j.optDouble("total_usd")} offers=${j.optDouble("offers_pct")}% " +
+                (if (rev) "REVIEW[$reasons]" else "ok"), !rev, j.optInt("djf"), reasons)
+        } catch (e: Exception) { PriceOut("price error ${e.toString().take(80)}") } finally { con.disconnect() }
     }
 }

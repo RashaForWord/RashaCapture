@@ -20,6 +20,9 @@ class WaListener : NotificationListenerService() {
         private val packages = setOf("com.whatsapp.w4b", "com.whatsapp")
     }
 
+    private fun replyAction(n: Notification): Notification.Action? =
+        n.actions?.firstOrNull { it.remoteInputs?.isNotEmpty() == true }
+
     override fun onListenerConnected() { connected = true }
     override fun onListenerDisconnected() { connected = false }
 
@@ -52,7 +55,7 @@ class WaListener : NotificationListenerService() {
                 val svc = CaptureService.instance
                 if (svc == null) { last = "link from $title but accessibility service is off"; continue }
                 last = "link from $title at ${java.text.SimpleDateFormat("HH:mm:ss").format(now)}"
-                svc.startJob(l, title)
+                svc.startJob(l, title, replyAction(n))
             }
         }
     }

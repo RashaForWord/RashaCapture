@@ -33,6 +33,7 @@ class CaptureService : AccessibilityService() {
             }
     }
 
+    private val DEFAULT_MSG = "سعر سلتك {price} فرنك جيبوتي. السعر لقطعة واحدة من كل صنف، وإن أردتِ أكثر من قطعة فأخبريني بالكمية. هل أطلبها لك؟"
     private val worker = Executors.newSingleThreadExecutor()
     private val main = Executors.newSingleThreadExecutor()
 
@@ -42,8 +43,8 @@ class CaptureService : AccessibilityService() {
     override fun onDestroy() { instance = null; super.onDestroy() }
 
     // Jobs are serialized by the single-thread executor, so several WhatsApp links queue up safely.
-    fun startJob(link: String, customer: String = "manual") {
-        worker.execute { runCatching { run(link, customer) }.onFailure { status = "error: ${it.message}" } }
+    fun startJob(link: String, customer: String = "manual", reply: android.app.Notification.Action? = null) {
+        worker.execute { runCatching { run(link, customer, reply) }.onFailure { status = "error: ${it.message}" } }
     }
 
     @Suppress("DEPRECATION")
@@ -53,18 +54,18 @@ class CaptureService : AccessibilityService() {
         ).also { it.acquire(240_000) }
     } catch (e: Exception) { null }
 
-    private fun run(link: String, customer: String) {
+    private fun run(link: String, customer: String, reply: android.app.Notification.Action?) {
         val job = System.currentTimeMillis().toString()
         val wl = wake()
         keepScreenOn(true)
-        try { capture(job, link, customer) } finally {
+        try { capture(job, link, customer, reply) } finally {
             keepScreenOn(false)
             try { if (wl?.isHeld == true) wl.release() } catch (e: Exception) {}
             performGlobalAction(GLOBAL_ACTION_HOME)
         }
     }
 
-    private fun capture(job: String, link: String, customer: String) {
+    private fun capture(job: String, link: String, customer: String, reply: android.app.Notification.Action?) {
         status = "opening"
         failed = false
         // Explicit component: skips the chooser between the original Shein and the Xiaomi dual-app clone.
@@ -114,7 +115,30 @@ class CaptureService : AccessibilityService() {
             .put("shots", n).put("end", reason).put("at", System.currentTimeMillis())
         Uploader.put(this, "$job/meta.json", meta.toString().toByteArray(), "application/json")
         status = "done job=$job shots=$n end=$reason"
-        status = Uploader.price(this, job)
+        val out = Uploader.price(this, job)
+        status = out.line
+        deliver(customer, reply, out)
+    }
+
+    // Sends the price to the customer (clean carts) or raises a notification (carts to review / failed sends).
+    private fun deliver(customer: String, reply: android.app.Notification.Action?, out: PriceOut) {
+        val price = java.text.NumberFormat.getInstance(java.util.Locale.US).format(out.djf)
+        if (!out.ok) {
+            Notifier.post(this, "سلة تحتاج مراجعة: $customer", "لم يُرسل رد. السعر المحسوب: $price فرنك\nالسبب: ${out.reasons.ifEmpty { out.line }}")
+            status = "review: $customer"
+            return
+        }
+        if (reply == null) {
+            Notifier.post(this, "سعر جاهز: $customer", "$price فرنك. لا يوجد إشعار رد، أرسل يدويا.")
+            return
+        }
+        val tpl = Uploader.prefs(this).getString("msg", "").orEmpty().ifEmpty { DEFAULT_MSG }
+        val err = Notifier.reply(this, reply, tpl.replace("{price}", price))
+        if (err == null) status = "SENT $price to $customer"
+        else {
+            status = "send failed: $err"
+            Notifier.post(this, "لم يصل الرد: $customer", "السعر $price فرنك. أرسله يدويا.")
+        }
     }
 
     // Takes shots until two consecutive ones are identical (scrolling and image loading finished).

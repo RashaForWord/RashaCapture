@@ -44,7 +44,11 @@ class CaptureService : AccessibilityService() {
 
     // Jobs are serialized by the single-thread executor, so several WhatsApp links queue up safely.
     fun startJob(link: String, customer: String = "manual", reply: android.app.Notification.Action? = null) {
-        worker.execute { runCatching { run(link, customer, reply) }.onFailure { status = "error: ${it.message}" } }
+        worker.execute {
+            runCatching { run(link, customer, reply) }.onFailure { status = "error: ${it.message}" }
+            if (status.startsWith("error"))
+                Notifier.post(this, "تعذرت قراءة رابط: $customer", "لم يُقرأ الرابط تلقائيا (ربما صنف واحد أو رابط غير سلة). يحتاج معالجة يدوية.\n$status")
+        }
     }
 
     @Suppress("DEPRECATION")
@@ -133,12 +137,18 @@ class CaptureService : AccessibilityService() {
             return
         }
         val tpl = Uploader.prefs(this).getString("msg", "").orEmpty().ifEmpty { DEFAULT_MSG }
-        val err = Notifier.reply(this, reply, tpl.replace("{price}", price))
-        if (err == null) status = "SENT $price to $customer"
-        else {
-            status = "send failed: $err"
-            Notifier.post(this, "لم يصل الرد: $customer", "السعر $price فرنك. أرسله يدويا.")
-        }
+        val wait = (20_000..60_000).random().toLong()   // human-like pause before every reply
+        status = "price ready for $customer, sending in ${wait / 1000}s"
+        val ctx = this
+        Thread {
+            try { Thread.sleep(wait) } catch (e: InterruptedException) {}
+            val err = Notifier.reply(ctx, reply, tpl.replace("{price}", price))
+            if (err == null) status = "SENT $price to $customer"
+            else {
+                status = "send failed: $err"
+                Notifier.post(ctx, "لم يصل الرد: $customer", "السعر $price فرنك. أرسله يدويا.")
+            }
+        }.start()
     }
 
     // Takes shots until two consecutive ones are identical (scrolling and image loading finished).

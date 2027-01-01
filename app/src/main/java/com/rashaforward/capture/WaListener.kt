@@ -43,10 +43,28 @@ class WaListener : NotificationListenerService() {
             (it as? Bundle)?.getCharSequence("text")?.let { t -> texts += t.toString() }
         }
 
-        val links = texts.flatMap { linkRe.findAll(it).map { m -> m.value.trimEnd('.', ',', ')', '،') }.toList() }.distinct()
-        if (links.isEmpty()) return
+        // Photos: the image itself is not readable from a notification, so hand it to Rasha instead of dropping it.
+        var hasImage = false
+        @Suppress("DEPRECATION")
+        ex.getParcelableArray(Notification.EXTRA_MESSAGES)?.forEach {
+            val t = (it as? Bundle)?.getString("type").orEmpty()
+            if (t.startsWith("image/")) hasImage = true
+        }
+        if (!hasImage) hasImage = texts.any { it.contains("📷") || it.contains("صورة") || it.equals("Photo", true) }
 
+        val links = texts.flatMap { linkRe.findAll(it).map { m -> m.value.trimEnd('.', ',', ')', '،') }.toList() }.distinct()
         val now = System.currentTimeMillis()
+        if (links.isEmpty()) {
+            if (hasImage) synchronized(seen) {
+                seen.entries.removeAll { now - it.value > DEDUPE_MS }
+                val k = "img:$title"
+                if (!seen.containsKey(k)) {
+                    seen[k] = now
+                    Notifier.post(this, "صورة من $title", "أرسلت العميلة صورة. تحتاج قراءة يدوية من رشا.")
+                }
+            }
+            return
+        }
         synchronized(seen) {
             seen.entries.removeAll { now - it.value > DEDUPE_MS }
             for (l in links) {

@@ -14,11 +14,12 @@ object ChatLog {
     @Synchronized fun touch(c: Context, name: String, kind: String, time: Long) {
         val p = Uploader.prefs(c)
         val arr = load(p.getString(K, "[]"))
-        var o = arr.firstOrNull { it.optString("d") == day(time) && it.optString("n") == name }
-        if (o == null) { o = JSONObject().put("d", day(time)).put("n", name).put("s", "بلا رد"); arr.add(o) }
+        val found: JSONObject? = arr.firstOrNull { it.optString("d") == day(time) && it.optString("n") == name }
+        val o: JSONObject = found ?: JSONObject().also {
+            it.put("d", day(time)); it.put("n", name); it.put("s", "بلا رد"); arr.add(it)
+        }
         o.put("t", time)
-        val prevKind = o.optString("k")
-        if (prevKind.isEmpty() || kind != "رسالة") o.put("k", kind)
+        if (o.optString("k").isEmpty() || kind != "رسالة") o.put("k", kind)
         if (o.optString("s") == "فُتحت المحادثة") o.put("s", "بلا رد")   // a newer message arrived
         save(p, arr)
     }
@@ -26,7 +27,7 @@ object ChatLog {
     @Synchronized fun mark(c: Context, name: String, status: String) {
         val p = Uploader.prefs(c)
         val arr = load(p.getString(K, "[]"))
-        val o = arr.lastOrNull { it.optString("n") == name } ?: return
+        val o: JSONObject = arr.lastOrNull { it.optString("n") == name } ?: return
         o.put("s", status); save(p, arr)
     }
 

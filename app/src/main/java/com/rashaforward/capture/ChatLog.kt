@@ -40,12 +40,16 @@ object ChatLog {
 
     /** Lines for one day, unanswered first. */
     @Synchronized fun table(c: Context, d: String): String {
-        val arr = load(Uploader.prefs(c).getString(K, "[]")).filter { it.optString("d") == d }
+        val all = load(Uploader.prefs(c).getString(K, "[]")).filter { it.optString("d") == d }
+        fun mins(o: JSONObject): Int { val cal = Calendar.getInstance().apply { timeInMillis = o.optLong("t") }; return cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE) }
+        val arr = all.filter { mins(it) in 420..1410 }   // 07:00 to 23:30
+        val night = all.size - arr.size
         fun rank(s: String) = when (s) { "بلا رد" -> 0; "مراجعة", "لم يُقرأ", "فشل الإرسال" -> 1; "فُتحت المحادثة" -> 2; else -> 3 }
         val f = SimpleDateFormat("HH:mm", Locale.US)
         return arr.sortedWith(compareBy({ rank(it.optString("s")) }, { -it.optLong("t") }))
             .joinToString("\n") { "${f.format(it.optLong("t"))}  ${it.optString("n")}  |  ${it.optString("k")}  |  ${it.optString("s")}" }
-            .ifEmpty { "لا توجد محادثات مسجلة" }
+            .ifEmpty { "لا توجد محادثات مسجلة" } +
+            (if (night > 0) "\n\n($night محادثة خارج الفترة 7:00 - 23:30 لم تُعرض)" else "")
     }
 
     fun today() = day(System.currentTimeMillis())

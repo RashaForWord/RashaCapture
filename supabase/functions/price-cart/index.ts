@@ -8,6 +8,7 @@ const REVIEW_OFFERS = 0.25; // review when offers are more than 25% of the retai
 
 const PROMPT = `These are consecutive scrolling screenshots (in order) of ONE shared Shein cart, in Arabic, shipped to Djibouti.
 Consecutive shots overlap: the last item(s) of one shot appear again at the top of the next. List every item ONCE.
+Never list products from the recommendation grid "ربما يعجبك هذا أيضا" (below the green card) and never list items under "غير متوفر في هذا الموقع" as available.
 Return ONLY a JSON object, no other text:
 {
  "ship_to": "<country shown under the header, e.g. Djibouti>",
@@ -16,6 +17,9 @@ Return ONLY a JSON object, no other text:
              "available": <false only for items under "غير متوفر في هذا الموقع">,
              "coupon": <true if the word "كوبون" appears next to this item's price>,
              "readable": <false if the price is hidden or cut off>} ],
+ "bar": {"count": <integer N from the black bottom button "الدفع(N)", or null if not visible>,
+         "total": <the big price shown in the bottom bar next to that button, or null>,
+         "was": <the struck-through price under/next to it, or null if none>},
  "notes": "<anything odd: tooltip covering a price, unreadable area>"
 }
 Prices are USD with two decimals. Do not invent items or prices.`;
@@ -66,8 +70,16 @@ Deno.serve(async (req) => {
     // ---- business rules (computed in code, never by the model) ----
     const items = (cart.items ?? []).filter((i: any) => i.available !== false);
     const sum = (f: (i: any) => number) => items.reduce((a: number, i: any) => a + f(i), 0);
-    const total = Math.round(sum((i) => Number(i.now) || 0) * 100) / 100;
-    const retail = Math.round(sum((i) => Number(i.was) > Number(i.now) ? Number(i.was) : Number(i.now) || 0) * 100) / 100;
+    const itemsTotal = Math.round(sum((i) => Number(i.now) || 0) * 100) / 100;
+    const itemsRetail = Math.round(sum((i) => Number(i.was) > Number(i.now) ? Number(i.was) : Number(i.now) || 0) * 100) / 100;
+    // Shein's own bottom bar is the reference when it could be read; the item sum is only a cross-check.
+    const barTotal = Number(cart.bar?.total) || 0;
+    const barWas = Number(cart.bar?.was) || 0;
+    const barCount = Number(cart.bar?.count) || 0;
+    const useBar = barTotal > 0;
+    const total = useBar ? barTotal : itemsTotal;
+    const retail = useBar ? (barWas > barTotal ? barWas : barTotal) : itemsRetail;
+    const count = useBar && barCount > 0 ? barCount : items.length;
     const offers = Math.round((retail - total) * 100) / 100;
     const pct = retail > 0 ? offers / retail : 0;
     const djf = Math.ceil((total * RATE) / 100) * 100;
@@ -78,9 +90,11 @@ Deno.serve(async (req) => {
     if (items.some((i: any) => i.readable === false)) review.push("unreadable price");
     if (cart.complete !== true) review.push("capture incomplete (no end card)");
     if (!String(cart.ship_to ?? "").toLowerCase().includes("djibouti")) review.push(`ship-to is "${cart.ship_to}"`);
-    if (!items.length) review.push("no items read");
+    if (!items.length && !useBar) review.push("no items read");
+    if (useBar && Math.abs(itemsTotal - barTotal) > barTotal * 0.02)
+      review.push(`items sum ${itemsTotal} differs from Shein bar ${barTotal}`);
 
-    const result = { job, shots: names.length, count: items.length, total_usd: total, retail_usd: retail, offers_usd: offers,
+    const result = { job, shots: names.length, count, source: useBar ? "shein_bar" : "items", items_total_usd: itemsTotal, items_count: items.length, total_usd: total, retail_usd: retail, offers_usd: offers,
       offers_pct: Math.round(pct * 1000) / 10, djf, review: review.length > 0, reasons: review, notes: cart.notes ?? "", items };
 
     await fetch(`${base}/storage/v1/object/captures/${job}/result.json`, {

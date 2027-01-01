@@ -39,7 +39,11 @@ class WaListener : NotificationListenerService() {
         }
     }
     override fun onListenerConnected() { connected = true; h.removeCallbacks(tick); h.postDelayed(tick, 30 * 60_000L) }
-    override fun onListenerDisconnected() { connected = false; h.removeCallbacks(tick) }
+    override fun onListenerDisconnected() {
+        connected = false; h.removeCallbacks(tick)
+        // ask the system to bind us again right away instead of waiting for the app to be opened
+        try { requestRebind(android.content.ComponentName(this, WaListener::class.java)) } catch (e: Exception) {}
+    }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         if (sbn.packageName !in packages) return

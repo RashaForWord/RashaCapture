@@ -150,7 +150,7 @@ class CaptureService : AccessibilityService() {
             append("عدد القطع: ${out.count}\n")
             if (out.offersUsd > 0.004) {
                 append("الإجمالي: $${usd(out.retailUsd)}\n")
-                append("العروض: -$${usd(out.offersUsd)}\n")
+                append("العروض: $${usd(out.offersUsd)}\n")
             }
             append("المجموع: $${usd(out.totalUsd)}\n")
             append("──────────\n")

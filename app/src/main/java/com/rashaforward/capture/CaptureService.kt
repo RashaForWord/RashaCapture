@@ -207,7 +207,7 @@ class CaptureService : AccessibilityService() {
             while (x < w * 0.78) { if (isGreen(b.getPixel(x, y))) title++; x += 3 }
             y += 3
         }
-        if (title >= 25) return true
+        if (title >= 80) return true
         // fallback: a small compact green blob at the right edge = the lock icon
         var cnt = 0; var minX = w; var maxX = 0; var minY = h; var maxY = 0
         y = (h * 0.20).toInt()
@@ -219,7 +219,7 @@ class CaptureService : AccessibilityService() {
             }
             y += 2
         }
-        return cnt >= 15 && (maxX - minX) <= w * 0.06 && (maxY - minY) <= h * 0.04
+        return cnt >= 150 && (maxX - minX) >= w * 0.03 && (maxX - minX) <= w * 0.06 && (maxY - minY) <= h * 0.04
     }
 
     // true when the screen shows the end of the cart list: "Security & Privacy" or "You may also like"

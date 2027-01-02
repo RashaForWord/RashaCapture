@@ -168,6 +168,7 @@ class CaptureService : AccessibilityService() {
             .put("shots", n).put("end", reason).put("at", System.currentTimeMillis())
         Uploader.put(this, "$job/meta.json", meta.toString().toByteArray(), "application/json")
         status = "done job=$job shots=$n end=$reason"
+        performGlobalAction(GLOBAL_ACTION_HOME)   // leave Shein now; pricing takes up to a minute
         val out = Uploader.price(this, job)
         status = out.line
         deliver(customer, reply, out, link)

@@ -53,8 +53,11 @@ object Uploader {
             val body = (if (code in 200..299) con.inputStream else con.errorStream).bufferedReader().readText()
             if (code !in 200..299) return PriceOut("price HTTP $code ${body.take(260)}")
             val j = org.json.JSONObject(body)
-            val reasons = j.optJSONArray("reasons")?.join(",")?.replace("\"", "") ?: ""
-            val rev = j.optBoolean("review")
+            var reasons = j.optJSONArray("reasons")?.join(",")?.replace("\"", "") ?: ""
+            // Without Shein's own bottom bar nothing verifies the item sum (one missed row = a price that is too low).
+            val noBar = j.optString("source") != "shein_bar" && j.optInt("djf") > 0
+            if (noBar) reasons = if (reasons.isEmpty()) "bar not read" else "$reasons,bar not read"
+            val rev = j.optBoolean("review") || noBar
             PriceOut("PRICE ${j.optInt("djf")} DJF items=${j.optInt("count")} usd=${j.optDouble("total_usd")} offers=${j.optDouble("offers_pct")}% " +
                 (if (rev) "REVIEW[$reasons]" else "ok"), !rev, j.optInt("djf"), reasons, j.optDouble("offers_usd", 0.0), j.optDouble("retail_usd", 0.0), j.optDouble("total_usd", 0.0), j.optInt("count"), j.optString("job"))
         } catch (e: Exception) { PriceOut("price error ${e.toString().take(80)}") } finally { con.disconnect() }

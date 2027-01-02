@@ -54,6 +54,43 @@ class CaptureService : AccessibilityService() {
         }
     }
 
+    // ---- SKU probe: with a Shein product page open, find the "تفصيل أكثر" sheet and read the SKU from the screen's text nodes ----
+    private val skuRe = Regex("[A-Za-z]{1,3}\\d{12,}")
+
+    private fun allTexts(): List<String> {
+        val out = ArrayList<String>()
+        val r = rootInActiveWindow ?: return out
+        fun walk(n: AccessibilityNodeInfo?, d: Int) {
+            if (n == null || d > 40) return
+            n.text?.toString()?.trim()?.takeIf { it.isNotEmpty() }?.let { out.add(it) }
+            n.contentDescription?.toString()?.trim()?.takeIf { it.isNotEmpty() }?.let { out.add("cd:$it") }
+            for (i in 0 until n.childCount) walk(n.getChild(i), d + 1)
+        }
+        try { walk(r, 0) } finally { r.recycle() }
+        return out
+    }
+
+    fun probeSku() {
+        worker.execute {
+            runCatching {
+                Thread.sleep(8000)   // time to switch to the Shein product page
+                status = "probe: front=${frontPkg()}"
+                var found = false
+                for (i in 0 until 8) {
+                    val t = allTexts()
+                    if (t.any { skuRe.containsMatchIn(it) }) { found = true; break }
+                    if (!clickText(listOf("تفصيل أكثر", "تفاصيل أكثر", "المزيد من التفاصيل"))) swipe()
+                    Thread.sleep(1500)
+                }
+                val t = allTexts()
+                val sku = t.firstNotNullOfOrNull { skuRe.find(it)?.value }
+                status = "probe: SKU=$sku found=$found texts=${t.size}"
+                Notifier.post(this, "اختبار SKU", "SKU=$sku\n" + t.take(45).joinToString(" | ").take(900))
+                performGlobalAction(GLOBAL_ACTION_BACK)
+            }.onFailure { status = "probe error: ${it.message}" }
+        }
+    }
+
     @Suppress("DEPRECATION")
     private fun wake(): PowerManager.WakeLock? = try {
         (getSystemService(POWER_SERVICE) as PowerManager).newWakeLock(

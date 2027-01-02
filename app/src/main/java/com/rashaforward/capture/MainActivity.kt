@@ -47,6 +47,11 @@ class MainActivity : Activity() {
         fun save() = p.edit().putString("url", url.text.toString().trim())
             .putString("key", key.text.toString().trim()).apply()
         fun btn(t: String, f: () -> Unit) = col.addView(Button(this).apply { text = t; setOnClickListener { f() } })
+        btn("اختبار قراءة SKU (افتح صفحة منتج في Shein خلال 8 ثوان)") {
+            val svc = CaptureService.instance
+            if (svc == null) Toast.makeText(this, "خدمة إمكانية الوصول متوقفة", Toast.LENGTH_LONG).show()
+            else { svc.probeSku(); Toast.makeText(this, "افتح صفحة المنتج في Shein الآن", Toast.LENGTH_LONG).show() }
+        }
         btn("بحث في أصناف العميلات") { startActivity(Intent(this, SearchActivity::class.java)) }
         btn("الحجوزات") { startActivity(Intent(this, BookingsActivity::class.java)) }
         btn("جدول محادثات اليوم") { startActivity(Intent(this, ChatsActivity::class.java)) }

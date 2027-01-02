@@ -37,7 +37,7 @@ object Uploader {
     }
 
     // Calls the price-cart edge function; returns a one-line summary for the log.
-    fun price(c: Context, job: String): PriceOut {
+    fun price(c: Context, job: String, expected: Int = 0): PriceOut {
         val p = prefs(c)
         val base = p.getString("url", "").orEmpty().ifEmpty { DEFAULT_URL }.trimEnd('/')
         val key = p.getString("key", "").orEmpty().ifEmpty { BuildConfig.SUPABASE_KEY }
@@ -54,10 +54,16 @@ object Uploader {
             if (code !in 200..299) return PriceOut("price HTTP $code ${body.take(260)}")
             val j = org.json.JSONObject(body)
             var reasons = j.optJSONArray("reasons")?.join(",")?.replace("\"", "") ?: ""
-            // Without Shein's own bottom bar nothing verifies the item sum (one missed row = a price that is too low).
-            val noBar = j.optString("source") != "shein_bar" && j.optInt("djf") > 0
-            if (noBar) reasons = if (reasons.isEmpty()) "bar not read" else "$reasons,bar not read"
-            val rev = j.optBoolean("review") || noBar
+            // Shared-items pages have no total bar. Then the number of "add to cart" buttons the screen exposes
+            // (one per item, all items present in every shot) is the control: items read must equal it.
+            val fromBar = j.optString("source") == "shein_bar"
+            val got = j.optInt("items_count")
+            var bad = false
+            if (!fromBar && j.optInt("djf") > 0) {
+                if (expected <= 0) { reasons = if (reasons.isEmpty()) "bar not read" else "$reasons,bar not read"; bad = true }
+                else if (got != expected) { reasons = (if (reasons.isEmpty()) "" else "$reasons,") + "count mismatch $got of $expected"; bad = true }
+            }
+            val rev = j.optBoolean("review") || bad
             PriceOut("PRICE ${j.optInt("djf")} DJF items=${j.optInt("count")} usd=${j.optDouble("total_usd")} offers=${j.optDouble("offers_pct")}% " +
                 (if (rev) "REVIEW[$reasons]" else "ok"), !rev, j.optInt("djf"), reasons, j.optDouble("offers_usd", 0.0), j.optDouble("retail_usd", 0.0), j.optDouble("total_usd", 0.0), j.optInt("count"), j.optString("job"))
         } catch (e: Exception) { PriceOut("price error ${e.toString().take(80)}") } finally { con.disconnect() }

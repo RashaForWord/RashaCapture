@@ -47,6 +47,7 @@ object Apology {
         if (r.contains("incomplete")) out.add("لم تكتمل قراءة السلة")
         if (r.contains("ship-to")) out.add("الشحن ليس إلى جيبوتي")
         if (r.contains("no items")) out.add("لم تُقرأ أصناف")
+        Regex("count mismatch (\\d+) of (\\d+)").find(r)?.let { out.add("قُرئت ${it.groupValues[1]} من ${it.groupValues[2]} صنفا") }
         if (r.contains("bar not read")) out.add("لم يُقرأ شريط الدفع للتحقق من المجموع")
         if (r.contains("differs")) out.add("مجموع الأصناف يختلف عن شريط Shein")
         return if (out.isEmpty()) r else out.joinToString("، ")

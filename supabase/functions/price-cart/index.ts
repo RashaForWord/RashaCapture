@@ -64,9 +64,16 @@ Deno.serve(async (req) => {
       const pin = Deno.env.get("SEARCH_PIN");
       if (!pin || body.pin !== pin) return J({ error: "bad pin" }, 401);
       const clean = (s: unknown) => encodeURIComponent(String(s ?? "").replace(/[,()*%\\]/g, " ").trim());
-      let url = `${base}/rest/v1/order_items?select=*&order=id.desc&limit=80`;
+      let url = `${base}/rest/v1/order_items?select=*&order=id.desc&limit=200`;
       if (clean(body.customer)) url += `&customer=ilike.*${clean(body.customer)}*`;
-      if (clean(body.q)) { const q = clean(body.q); url += `&or=(name.ilike.*${q}*,sku.ilike.*${q}*,variant.ilike.*${q}*)`; }
+      // every word must match the name, the variant (size / color / age) or the SKU
+      const words = String(body.q ?? "").split(/\s+/).map((w) => clean(w)).filter((w) => w);
+      if (words.length) url += `&and=(${words.map((w) => `or(name.ilike.*${w}*,variant.ilike.*${w}*,sku.ilike.*${w}*)`).join(",")})`;
+      const day = /^\d{4}-\d{2}-\d{2}$/;
+      if (day.test(String(body.from ?? ""))) url += `&created_at=gte.${encodeURIComponent(new Date(body.from + "T00:00:00+03:00").toISOString())}`;
+      if (day.test(String(body.to ?? ""))) url += `&created_at=lt.${encodeURIComponent(new Date(new Date(body.to + "T00:00:00+03:00").getTime() + 86400000).toISOString())}`;
+      if (Number(body.pmin) > 0) url += `&price_usd=gte.${Number(body.pmin)}`;
+      if (Number(body.pmax) > 0) url += `&price_usd=lte.${Number(body.pmax)}`;
       const r = await fetch(url, { headers: SH });
       return J({ rows: r.ok ? await r.json() : [], status: r.status });
     }

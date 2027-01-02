@@ -87,9 +87,10 @@ object Uploader {
     }
 
     /** Search stored items. Returns the rows, or null with [lastError] set. */
-    fun search(c: Context, q: String, customer: String): org.json.JSONArray? {
+    fun search(c: Context, q: String, customer: String, from: String = "", to: String = "", pmin: String = "", pmax: String = ""): org.json.JSONArray? {
         val pin = prefs(c).getString("pin", "").orEmpty()
-        val j = call(c, org.json.JSONObject().put("action", "search").put("pin", pin).put("q", q).put("customer", customer).toString()) ?: return null
+        val j = call(c, org.json.JSONObject().put("action", "search").put("pin", pin).put("q", q).put("customer", customer)
+            .put("from", from).put("to", to).put("pmin", pmin.toDoubleOrNull() ?: 0.0).put("pmax", pmax.toDoubleOrNull() ?: 0.0).toString()) ?: return null
         if (j.has("error")) { lastError = j.optString("error"); return null }
         return j.optJSONArray("rows") ?: org.json.JSONArray()
     }

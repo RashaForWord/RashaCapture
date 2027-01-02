@@ -21,6 +21,7 @@ import java.util.concurrent.TimeUnit
 
 class CaptureService : AccessibilityService() {
     companion object {
+        val dump = StringBuilder()
         @Volatile var instance: CaptureService? = null
         val log = ArrayDeque<String>()
         @Volatile var status: String = "idle"
@@ -466,6 +467,11 @@ class CaptureService : AccessibilityService() {
 
     private var failed = false
     private fun upload(job: String, n: Int, b: Bitmap) {
+        try {
+            if (n == 1) dump.setLength(0)
+            dump.append("--- shot $n\n")
+            allTexts().forEach { dump.append(it.replace("\n", " ").take(160)).append('\n') }
+        } catch (e: Exception) {}
         val bos = ByteArrayOutputStream(); b.compress(Bitmap.CompressFormat.PNG, 100, bos)
         val png = bos.toByteArray()
         saveToGallery(job, n, png)

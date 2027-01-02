@@ -52,6 +52,12 @@ class MainActivity : Activity() {
             if (svc == null) Toast.makeText(this, "خدمة إمكانية الوصول متوقفة", Toast.LENGTH_LONG).show()
             else { svc.probeSku(); Toast.makeText(this, "افتح صفحة المنتج في Shein الآن", Toast.LENGTH_LONG).show() }
         }
+        btn("نسخ تفريغ نصوص آخر سلة (للتشخيص)") {
+            val t = CaptureService.dump.toString()
+            val cm = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+            cm.setPrimaryClip(android.content.ClipData.newPlainText("dump", t))
+            Toast.makeText(this, "نُسخ ${t.length} حرفا. الصقه في المحادثة", Toast.LENGTH_LONG).show()
+        }
         btn("بحث في أصناف العميلات") { startActivity(Intent(this, SearchActivity::class.java)) }
         btn("الحجوزات") { startActivity(Intent(this, BookingsActivity::class.java)) }
         btn("جدول محادثات اليوم") { startActivity(Intent(this, ChatsActivity::class.java)) }

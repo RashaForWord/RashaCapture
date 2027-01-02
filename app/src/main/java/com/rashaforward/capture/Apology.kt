@@ -11,7 +11,7 @@ object Apology {
     fun text(): String {
         val h = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
         val whenTxt = if (h < 16) "مساء اليوم" else "في أقرب وقت"
-        return "نعتذر منك 🌸 حصلت عندنا ظروف طارئة ولم نتمكن من تسعير سلتك الآن. سنتواصل معك $whenTxt بإذن الله. شكرا لتفهمك."
+        return "نعتذرُ منكِ 🌸 حصلتْ عندنا ظروفٌ طارئة، ولم نتمكنْ من تسعيرِ سلتكِ الآن. سنتواصلُ معكِ $whenTxt بإذنِ الله. شكرًا لتفهمِكِ."
     }
 
     fun send(c: Context, customer: String, action: Notification.Action?, why: String) {

@@ -4,7 +4,7 @@ import android.content.Context
 import java.net.HttpURLConnection
 import java.net.URL
 
-data class PriceOut(val line: String, val ok: Boolean = false, val djf: Int = 0, val reasons: String = "", val offersUsd: Double = 0.0, val retailUsd: Double = 0.0, val totalUsd: Double = 0.0, val count: Int = 0)
+data class PriceOut(val line: String, val ok: Boolean = false, val djf: Int = 0, val reasons: String = "", val offersUsd: Double = 0.0, val retailUsd: Double = 0.0, val totalUsd: Double = 0.0, val count: Int = 0, val job: String = "")
 
 object Uploader {
     fun prefs(c: Context) = c.getSharedPreferences("cfg", Context.MODE_PRIVATE)
@@ -56,7 +56,43 @@ object Uploader {
             val reasons = j.optJSONArray("reasons")?.join(",")?.replace("\"", "") ?: ""
             val rev = j.optBoolean("review")
             PriceOut("PRICE ${j.optInt("djf")} DJF items=${j.optInt("count")} usd=${j.optDouble("total_usd")} offers=${j.optDouble("offers_pct")}% " +
-                (if (rev) "REVIEW[$reasons]" else "ok"), !rev, j.optInt("djf"), reasons, j.optDouble("offers_usd", 0.0), j.optDouble("retail_usd", 0.0), j.optDouble("total_usd", 0.0), j.optInt("count"))
+                (if (rev) "REVIEW[$reasons]" else "ok"), !rev, j.optInt("djf"), reasons, j.optDouble("offers_usd", 0.0), j.optDouble("retail_usd", 0.0), j.optDouble("total_usd", 0.0), j.optInt("count"), j.optString("job"))
         } catch (e: Exception) { PriceOut("price error ${e.toString().take(80)}") } finally { con.disconnect() }
     }
+
+    /** POST a JSON body to the edge function; returns the parsed reply or null (error text in lastError). */
+    private fun call(c: Context, json: String): org.json.JSONObject? {
+        val p = prefs(c)
+        val base = p.getString("url", "").orEmpty().ifEmpty { DEFAULT_URL }.trimEnd('/')
+        val key = p.getString("key", "").orEmpty().ifEmpty { BuildConfig.SUPABASE_KEY }
+        val con = URL("$base/functions/v1/swift-endpoint").openConnection() as HttpURLConnection
+        return try {
+            con.requestMethod = "POST"; con.doOutput = true
+            con.connectTimeout = 15000; con.readTimeout = 60000
+            con.setRequestProperty("apikey", key)
+            if (key.startsWith("eyJ")) con.setRequestProperty("Authorization", "Bearer $key")
+            con.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            con.outputStream.use { it.write(json.toByteArray(Charsets.UTF_8)) }
+            val code = con.responseCode
+            val body = (if (code in 200..299) con.inputStream else con.errorStream).bufferedReader().readText()
+            if (code !in 200..299) { lastError = "HTTP $code ${body.take(120)}"; null } else org.json.JSONObject(body)
+        } catch (e: Exception) { lastError = e.toString().take(120); null } finally { con.disconnect() }
+    }
+
+    /** Store the items of a booked cart on the server (table order_items). */
+    fun book(c: Context, job: String, customer: String): Boolean {
+        if (job.isEmpty()) return false
+        val j = call(c, org.json.JSONObject().put("action", "book").put("job", job).put("customer", customer).toString())
+        return j != null && j.optInt("stored") > 0
+    }
+
+    /** Search stored items. Returns the rows, or null with [lastError] set. */
+    fun search(c: Context, q: String, customer: String): org.json.JSONArray? {
+        val pin = prefs(c).getString("pin", "").orEmpty()
+        val j = call(c, org.json.JSONObject().put("action", "search").put("pin", pin).put("q", q).put("customer", customer).toString()) ?: return null
+        if (j.has("error")) { lastError = j.optString("error"); return null }
+        return j.optJSONArray("rows") ?: org.json.JSONArray()
+    }
+
+    fun base(c: Context) = prefs(c).getString("url", "").orEmpty().ifEmpty { DEFAULT_URL }.trimEnd('/')
 }

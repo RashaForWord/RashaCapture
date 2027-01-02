@@ -34,9 +34,20 @@ class MainActivity : Activity() {
             })
             col.addView(this)
         }
+        EditText(this).apply {
+            hint = "رمز البحث في الأصناف (PIN)"
+            setText(p.getString("pin", "").orEmpty()); setSingleLine()
+            addTextChangedListener(object : android.text.TextWatcher {
+                override fun afterTextChanged(s: android.text.Editable?) { p.edit().putString("pin", s.toString().trim()).apply() }
+                override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            })
+            col.addView(this)
+        }
         fun save() = p.edit().putString("url", url.text.toString().trim())
             .putString("key", key.text.toString().trim()).apply()
         fun btn(t: String, f: () -> Unit) = col.addView(Button(this).apply { text = t; setOnClickListener { f() } })
+        btn("بحث في أصناف العميلات") { startActivity(Intent(this, SearchActivity::class.java)) }
         btn("الحجوزات") { startActivity(Intent(this, BookingsActivity::class.java)) }
         btn("جدول محادثات اليوم") { startActivity(Intent(this, ChatsActivity::class.java)) }
         btn("1) Enable accessibility service") { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }

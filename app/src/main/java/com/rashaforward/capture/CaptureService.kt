@@ -173,7 +173,7 @@ class CaptureService : AccessibilityService() {
         Thread {
             try { Thread.sleep(wait) } catch (e: InterruptedException) {}
             val err = Notifier.reply(ctx, reply, tpl)
-            if (err == null) { status = "SENT $price to $customer"; ChatLog.mark(ctx, customer, "سعر أُرسل"); ChatLog.price(ctx, customer, out.djf, out.count); Bookings.offer(ctx, customer, link, out.djf, out.count); FollowUp.start(ctx, customer) }
+            if (err == null) { status = "SENT $price to $customer"; ChatLog.mark(ctx, customer, "سعر أُرسل"); ChatLog.price(ctx, customer, out.djf, out.count); Bookings.offer(ctx, customer, link, out.djf, out.count, out.job); FollowUp.start(ctx, customer) }
             else {
                 status = "send failed: $err"; ChatLog.mark(ctx, customer, "فشل الإرسال")
                 Notifier.post(ctx, "لم يصل الرد: $customer", "السعر $price فرنك. أرسله يدويا.")

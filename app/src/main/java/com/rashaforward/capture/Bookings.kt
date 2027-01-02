@@ -13,10 +13,10 @@ object Bookings {
     private const val GUAR = "guaranteed"
     private const val OFFER_TTL = 24 * 3600_000L
 
-    @Synchronized fun offer(c: Context, name: String, link: String, djf: Int, count: Int) {
+    @Synchronized fun offer(c: Context, name: String, link: String, djf: Int, count: Int, job: String = "") {
         val p = Uploader.prefs(c)
         val o = JSONObject(p.getString(OFFERS, "{}") ?: "{}")
-        o.put(name, JSONObject().put("link", link).put("djf", djf).put("cnt", count).put("t", System.currentTimeMillis()))
+        o.put(name, JSONObject().put("link", link).put("djf", djf).put("cnt", count).put("job", job).put("t", System.currentTimeMillis()))
         p.edit().putString(OFFERS, o.toString()).apply()
     }
 
@@ -71,6 +71,8 @@ object Bookings {
             .put("cnt", of.optInt("cnt")).put("t", System.currentTimeMillis())
             .put("s", if (g) "محجوز" else "بانتظار الدفعة")
         synchronized(this) { val l = list(c).toMutableList(); l.add(item); save(c, l) }
+        val job = of.optString("job")
+        if (job.isNotEmpty()) Thread { try { Uploader.book(c, job, name) } catch (e: Exception) {} }.start()
 
         val nf = java.text.NumberFormat.getInstance(java.util.Locale.US)
         val text = if (g) "تم حجز طلبك. شكرا لك." else {

@@ -13,7 +13,11 @@ Return ONLY a JSON object, no other text:
 {
  "ship_to": "<country shown under the header, e.g. Djibouti>",
  "complete": <true if a green "الأمان والخصوصية" (Security & Privacy) card or the "ربما يعجبك هذا أيضا" section is visible at the end, else false>,
- "items": [ {"now": <current price number in USD, the big number after offers>, "was": <struck-through old price or null>,
+ "items": [ {"name": "<product title as shown, trimmed>", "variant": "<size / color / option text shown under the title, or null>", "qty": <quantity, 1 if not shown>,
+             "sku": "<product code/SKU only if it is printed in the cart row, else null>",
+             "shot": "<file name of the shot where this row is fully visible, exactly as in the 'Shot ...' label>",
+             "y0": <top edge of the whole item row in that shot, fraction 0-1 of image height>, "y1": <bottom edge of the row, fraction 0-1>,
+             "now": <current price number in USD, the big number after offers>, "was": <struck-through old price or null>,
              "available": <false only for items under "غير متوفر في هذا الموقع">,
              "coupon": <true if the word "كوبون" appears next to this item's price>,
              "readable": <false if the price is hidden or cut off>} ],
@@ -33,10 +37,40 @@ const b64 = (buf: ArrayBuffer) => {
 Deno.serve(async (req) => {
   const cors = { "Access-Control-Allow-Origin": "*", "Content-Type": "application/json" };
   try {
-    const { job } = await req.json();
-    if (!job || !/^[0-9A-Za-z_-]+$/.test(job)) return new Response(JSON.stringify({ error: "bad job" }), { status: 400, headers: cors });
+    const body = await req.json();
+    const { job } = body;
     const base = Deno.env.get("SUPABASE_URL")!;
     const svc = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+    const SH = { apikey: svc, Authorization: `Bearer ${svc}` };
+    const J = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers: cors });
+
+    // ---- store the items of a booked cart (table order_items) ----
+    if (body.action === "book") {
+      if (!job || !/^[0-9A-Za-z_-]+$/.test(job)) return J({ error: "bad job" }, 400);
+      const r = await fetch(`${base}/storage/v1/object/captures/${job}/result.json`, { headers: SH });
+      if (!r.ok) return J({ error: "no result.json" }, 404);
+      const res = await r.json();
+      const customer = String(body.customer ?? "").slice(0, 120);
+      const rows = (res.items ?? []).filter((i: any) => i.available !== false).map((i: any) => ({
+        customer, job, sku: i.sku ?? null, name: i.name ?? null, variant: i.variant ?? null,
+        price_usd: Number(i.now) || null, qty: Number(i.qty) || 1, shot: i.shot ?? null, y0: Number(i.y0) || null, y1: Number(i.y1) || null,
+      }));
+      await fetch(`${base}/rest/v1/order_items?job=eq.${job}`, { method: "DELETE", headers: SH });
+      const ins = await fetch(`${base}/rest/v1/order_items`, { method: "POST", headers: { ...SH, "Content-Type": "application/json", Prefer: "return=minimal" }, body: JSON.stringify(rows) });
+      return J({ stored: ins.ok ? rows.length : 0, status: ins.status, err: ins.ok ? null : (await ins.text()).slice(0, 200) });
+    }
+    // ---- search stored items (needs the PIN kept in the function secret SEARCH_PIN) ----
+    if (body.action === "search") {
+      const pin = Deno.env.get("SEARCH_PIN");
+      if (!pin || body.pin !== pin) return J({ error: "bad pin" }, 401);
+      const clean = (s: unknown) => encodeURIComponent(String(s ?? "").replace(/[,()*%\\]/g, " ").trim());
+      let url = `${base}/rest/v1/order_items?select=*&order=id.desc&limit=80`;
+      if (clean(body.customer)) url += `&customer=ilike.*${clean(body.customer)}*`;
+      if (clean(body.q)) { const q = clean(body.q); url += `&or=(name.ilike.*${q}*,sku.ilike.*${q}*,variant.ilike.*${q}*)`; }
+      const r = await fetch(url, { headers: SH });
+      return J({ rows: r.ok ? await r.json() : [], status: r.status });
+    }
+    if (!job || !/^[0-9A-Za-z_-]+$/.test(job)) return new Response(JSON.stringify({ error: "bad job" }), { status: 400, headers: cors });
     const akey = Deno.env.get("ANTHROPIC_API_KEY");
     if (!akey) return new Response(JSON.stringify({ error: "ANTHROPIC_API_KEY not set" }), { status: 500, headers: cors });
 
@@ -69,6 +103,7 @@ Deno.serve(async (req) => {
 
     // ---- business rules (computed in code, never by the model) ----
     const items = (cart.items ?? []).filter((i: any) => i.available !== false);
+    for (const i of cart.items ?? []) { if (i.shot && !names.includes(String(i.shot))) { const m2 = names.find((n) => String(i.shot).includes(n)); i.shot = m2 ?? null; } }
     const sum = (f: (i: any) => number) => items.reduce((a: number, i: any) => a + f(i), 0);
     const itemsTotal = Math.round(sum((i) => Number(i.now) || 0) * 100) / 100;
     const itemsRetail = Math.round(sum((i) => Number(i.was) > Number(i.now) ? Number(i.was) : Number(i.now) || 0) * 100) / 100;

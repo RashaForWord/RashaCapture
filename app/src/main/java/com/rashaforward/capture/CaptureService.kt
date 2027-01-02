@@ -140,6 +140,15 @@ class CaptureService : AccessibilityService() {
             }
         }
         if (prev == null) { status = "error: cart did not load"; return }
+        // A coupon pop-up can dim the page when the link opens: close it by tapping blank space, then re-read the page.
+        var first: Bitmap = prev!!
+        for (i in 0 until 2) {
+            if (!dimmed(first)) break
+            status = "popup: dismissing"
+            tapBlank(); Thread.sleep(1200)
+            settle(3000)?.let { first = it }
+        }
+        prev = first
         var atEnd = false   // never trust end markers on the first frame; a no-change swipe ends tiny carts
         var n = 1
         upload(job, n, prev)
@@ -370,6 +379,37 @@ class CaptureService : AccessibilityService() {
         })
         latch.await(10, TimeUnit.SECONDS)
         return out
+    }
+
+    // A modal pop-up turns the white page grey: average brightness of the left margin drops far below white.
+    private fun dimmed(b: Bitmap): Boolean {
+        var sum = 0L; var n = 0
+        var y = (b.height * 0.20).toInt()
+        while (y < b.height * 0.80) {
+            var x = (b.width * 0.01).toInt()
+            while (x < b.width * 0.04) {
+                val c = b.getPixel(x, y)
+                sum += ((c shr 16 and 255) + (c shr 8 and 255) + (c and 255)) / 3; n++
+                x += 3
+            }
+            y += 12
+        }
+        return n > 0 && sum / n < 160
+    }
+
+    // Tap on plain space under the black "add all" button: dismisses a pop-up, does nothing on the bare page.
+    private fun tapBlank() {
+        val w = resources.displayMetrics.widthPixels
+        val h = resources.displayMetrics.heightPixels
+        val p = Path().apply { moveTo(w * 0.5f, h * 0.925f) }
+        val latch = CountDownLatch(1)
+        dispatchGesture(GestureDescription.Builder()
+            .addStroke(GestureDescription.StrokeDescription(p, 0, 60)).build(),
+            object : GestureResultCallback() {
+                override fun onCompleted(g: GestureDescription?) { latch.countDown() }
+                override fun onCancelled(g: GestureDescription?) { latch.countDown() }
+            }, null)
+        latch.await(3, TimeUnit.SECONDS)
     }
 
     private fun swipe() {

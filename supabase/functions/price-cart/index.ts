@@ -19,7 +19,7 @@ Return ONLY a JSON object, no other text:
              "y0": <top edge of the whole item row in that shot, fraction 0-1 of image height>, "y1": <bottom edge of the row, fraction 0-1>,
              "now": <current price number in USD, the big number after offers>, "was": <struck-through old price or null>,
              "available": <false only for items under "غير متوفر في هذا الموقع">,
-             "coupon": <true if the word "كوبون" appears next to this item's price>,
+             "coupon": <true only if this item's price is shown as a coupon price (for example "بعد الكوبون" or a coupon-price tag beside the price). The small label "مؤهل للكوبون" (eligible for a coupon) does NOT count>,
              "readable": <false if the price is hidden or cut off>} ],
  "bar": {"count": <integer N from the black bottom button "الدفع(N)", or null if not visible>,
          "total": <the big price shown in the bottom bar next to that button, or null>,

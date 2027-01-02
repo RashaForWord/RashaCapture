@@ -9,7 +9,7 @@ const REVIEW_OFFERS = 0.25; // review when offers are more than 25% of the retai
 const PROMPT = `These are consecutive scrolling screenshots (in order) of ONE shared Shein cart, in Arabic, shipped to Djibouti.
 Consecutive shots overlap: the last item(s) of one shot appear again at the top of the next. List every item ONCE.
 Never list products from the recommendation grid "ربما يعجبك هذا أيضا" (below the green card) and never list items under "غير متوفر في هذا الموقع" as available.
-Return ONLY a JSON object, no other text:
+Return ONLY a JSON object, no other text. Never put a double quote character inside any text value (use a single quote instead):
 {
  "ship_to": "<country shown under the header, e.g. Djibouti>",
  "complete": <true if a green "الأمان والخصوصية" (Security & Privacy) card or the "ربما يعجبك هذا أيضا" section is visible at the end, else false>,
@@ -106,7 +106,22 @@ Deno.serve(async (req) => {
     const text: string = (aj?.content ?? []).filter((b: any) => b.type === "text").map((b: any) => b.text).join("\n");
     const m = text.match(/\{[\s\S]*\}/);
     if (!m) return new Response(JSON.stringify({ error: "unreadable reply", stop: aj?.stop_reason ?? null, types: (aj?.content ?? []).map((b: any) => b.type), api: aj?.error ?? null, raw: JSON.stringify(aj).slice(0, 300) }), { status: 502, headers: cors });
-    const cart = JSON.parse(m[0]);
+    let cart: any;
+    try { cart = JSON.parse(m[0]); }
+    catch (_e) {
+      // Repair: ask Claude to re-emit the same answer as strictly valid JSON (stray quotes inside names break parsing).
+      const fix = await fetch("https://api.anthropic.com/v1/messages", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-api-key": Deno.env.get("ANTHROPIC_API_KEY")!, "anthropic-version": "2023-06-01" },
+        body: JSON.stringify({ model: MODEL, max_tokens: 8000, messages: [
+          { role: "user", content: "This JSON is invalid (likely an unescaped double quote or a stray character inside a string). Return the same data as strictly valid JSON only, replacing any double quote inside a text value with a single quote:\n\n" + m[0] }] }),
+      });
+      const fj = await fix.json();
+      const ft: string = (fj?.content ?? []).filter((b: any) => b.type === "text").map((b: any) => b.text).join("\n");
+      const fm = ft.match(/\{[\s\S]*\}/);
+      if (!fm) return new Response(JSON.stringify({ error: "json repair failed" }), { status: 502, headers: cors });
+      cart = JSON.parse(fm[0]);
+    }
 
     // ---- business rules (computed in code, never by the model) ----
     const items = (cart.items ?? []).filter((i: any) => i.available !== false);

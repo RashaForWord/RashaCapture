@@ -171,7 +171,15 @@ class CaptureService : AccessibilityService() {
             .put("shots", n).put("end", reason).put("at", System.currentTimeMillis())
         Uploader.put(this, "$job/meta.json", meta.toString().toByteArray(), "application/json")
         status = "done job=$job shots=$n end=$reason"
-        nodeCount = try { allTexts().count { it == "cd:أضف إلى السلة" || it == "cd:ADD TO CART" } } catch (e: Exception) { 0 }
+        nodeCount = try {
+            // only the buttons above the "you may also like" header belong to the cart; the grid below has its own
+            var n = 0
+            for (t in allTexts()) {
+                if (t.contains("ربما يعجبك هذا أيضا") || t.contains("You may also like", true)) break
+                if (t == "cd:أضف إلى السلة" || t == "cd:ADD TO CART") n++
+            }
+            n
+        } catch (e: Exception) { 0 }
         // diagnostics: does the bottom bar (payment button and total) exist as readable nodes?
         try {
             val bar = allTexts().filter { it.contains("الدفع") || it.contains("Checkout", true) || Regex("""^\$?\s?\d+([.,]\d{2})?\$?$""").matches(it) || it.startsWith("\$") }.take(8)

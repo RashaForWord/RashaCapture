@@ -53,6 +53,10 @@ class WaListener : NotificationListenerService() {
         if (n.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
         val ex = n.extras
         if (ex.getBoolean(Notification.EXTRA_IS_GROUP_CONVERSATION)) return   // private chats only
+        // Only real chat messages: skips WhatsApp system notices such as "backup in progress" or "checking messages".
+        @Suppress("DEPRECATION")
+        val isChat = n.category == Notification.CATEGORY_MESSAGE || ex.getParcelableArray(Notification.EXTRA_MESSAGES) != null
+        if (!isChat) return
         if (!Uploader.prefs(this).getBoolean("auto", true)) return
 
         val title = ex.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()

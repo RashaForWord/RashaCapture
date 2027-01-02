@@ -89,7 +89,7 @@ Deno.serve(async (req) => {
     if (items.some((i: any) => i.coupon)) review.push("coupon word next to a price");
     if (items.some((i: any) => i.readable === false)) review.push("unreadable price");
     if (cart.complete !== true) review.push("capture incomplete (no end card)");
-    if (!String(cart.ship_to ?? "").toLowerCase().includes("djibouti")) review.push(`ship-to is "${cart.ship_to}"`);
+    if (!String(cart.ship_to ?? "").toLowerCase().includes("djibouti")) review.push(`ship-to is '${cart.ship_to}'`);
     if (!items.length && !useBar) review.push("no items read");
     if (useBar && Math.abs(itemsTotal - barTotal) > barTotal * 0.02)
       review.push(`items sum ${itemsTotal} differs from Shein bar ${barTotal}`);

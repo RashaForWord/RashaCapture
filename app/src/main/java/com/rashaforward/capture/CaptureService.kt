@@ -48,7 +48,7 @@ class CaptureService : AccessibilityService() {
     fun startJob(link: String, customer: String = "manual", reply: android.app.Notification.Action? = null) {
         worker.execute {
             runCatching { run(link, customer, reply) }.onFailure { status = "error: ${it.message}" }
-            if (status.startsWith("error")) ChatLog.mark(this, customer, "لم يُقرأ")
+            if (status.startsWith("error")) { ChatLog.mark(this, customer, "لم يُقرأ"); Apology.send(this, customer, reply, "تعذرت قراءة الرابط") }
             if (status.startsWith("error"))
                 Notifier.post(this, "تعذرت قراءة رابط: $customer", "لم يُقرأ الرابط تلقائيا (ربما صنف واحد أو رابط غير سلة). يحتاج معالجة يدوية.\n$status")
         }
@@ -170,7 +170,12 @@ class CaptureService : AccessibilityService() {
         if (!out.ok) {
             Notifier.post(this, "سلة تحتاج مراجعة: $customer", "لم يُرسل رد. السعر المحسوب: $price فرنك\nالسبب: ${out.reasons.ifEmpty { out.line }}")
             status = "review: $customer"
-            ChatLog.mark(this, customer, "مراجعة"); if (out.djf > 0) ChatLog.price(this, customer, out.djf, out.count)
+            if (out.djf == 0 && out.reasons.isEmpty()) {   // technical failure: no price at all
+                ChatLog.mark(this, customer, "لم يُقرأ"); Apology.send(this, customer, reply, "خطأ تقني")
+            } else {
+                ChatLog.mark(this, customer, "مراجعة"); if (out.djf > 0) ChatLog.price(this, customer, out.djf, out.count)
+                ChatLog.note(this, customer, "تحتاج مراجعتك: ${Apology.reasonsAr(out.reasons)}. لم يُرسل لها رد")
+            }
             return
         }
         if (reply == null) {

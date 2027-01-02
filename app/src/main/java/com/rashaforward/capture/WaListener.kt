@@ -105,6 +105,7 @@ class WaListener : NotificationListenerService() {
                 if (svc == null) {
                     last = "link from $title but accessibility service is off"
                     ChatLog.mark(this, title, "لم يُقرأ")
+                    Apology.send(this, title, replyAction(n), "خدمة التسعير متوقفة")
                     Notifier.post(this, "الأتمتة متوقفة", "وصل رابط من $title ولم يُعالج لأن خدمة إمكانية الوصول مطفأة. افتح التطبيق وفعّلها.", 8)
                     continue
                 }

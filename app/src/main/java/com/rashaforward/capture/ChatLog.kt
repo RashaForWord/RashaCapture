@@ -69,6 +69,13 @@ object ChatLog {
         o.put("s", status); save(p, arr); return true
     }
 
+    /** A short note for Rasha shown under the chat's row in the table. */
+    @Synchronized fun note(c: Context, name: String, text: String) {
+        val p = Uploader.prefs(c); val arr = load(p.getString(K, "[]"))
+        val o = arr.lastOrNull { it.optString("d") == today() && it.optString("n") == name } ?: return
+        o.put("m", text); save(p, arr)
+    }
+
     /** Remember the last price quoted to this customer today (shown in the table). */
     @Synchronized fun price(c: Context, name: String, djf: Int, count: Int) {
         val p = Uploader.prefs(c); val arr = load(p.getString(K, "[]"))

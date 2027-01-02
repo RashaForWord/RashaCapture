@@ -47,6 +47,8 @@ class ChatsActivity : Activity() {
             val priceLine = if (djf > 0) "\nالسعر: ${java.text.NumberFormat.getInstance(Locale.US).format(djf)} فرنك  |  ${o.optInt("c")} قطعة" else ""
             box.addView(TextView(this).apply { textSize = 16f
                 text = "${f.format(o.optLong("t"))}  $name\n${o.optString("k")}  |  $st$priceLine" })
+            val note = o.optString("m")
+            if (note.isNotEmpty()) box.addView(TextView(this).apply { textSize = 14f; setTextColor(Color.parseColor("#B00020")); text = "ملاحظة: $note" })
             val b = LinearLayout(this)
             for (x in listOf("تم الرد", "دخل الطلب", "لا يلزم"))
                 b.addView(Button(this).apply { text = x; textSize = 12f

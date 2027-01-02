@@ -18,6 +18,7 @@ object FollowUp {
 
     val lastAction = ConcurrentHashMap<String, Notification.Action>()
     private val awaiting = ConcurrentHashMap<String, Long>()
+    private val asked = ConcurrentHashMap<String, Long>()   // customers to whom we already sent the question
     private val token = ConcurrentHashMap<String, Long>()
 
     private val okWords = setOf("تمام", "اوكي", "أوكي", "اوكى", "ok", "okay", "اوك", "طيب", "حسنا", "حسناً", "زين",
@@ -53,7 +54,7 @@ object FollowUp {
 
     private fun ask(c: Context, name: String, action: Notification.Action?) {
         val err = Notifier.reply(c, action, QUESTION)
-        if (err == null) ChatLog.mark(c, name, "بانتظار قرارها")
+        if (err == null) { asked[name] = System.currentTimeMillis(); ChatLog.mark(c, name, "بانتظار قرارها") }
         else Notifier.post(c, "اسألها: $name", "تعذر إرسال «$QUESTION» تلقائيا. أرسلها يدويا.")
     }
 
@@ -61,6 +62,11 @@ object FollowUp {
     fun onReply(c: Context, name: String, text: String, action: Notification.Action?, image: Boolean) {
         if (Bookings.offerOf(c, name) == null) return            // not priced (or too long ago): nothing to do
         if (!image && isYes(text)) { cancel(name); Bookings.book(c, name, action ?: lastAction[name]); return }
+        // A like (emoji only) right after our question "هل أطلبها لك؟" counts as yes.
+        val askedAt = asked[name]
+        if (!image && askedAt != null && System.currentTimeMillis() - askedAt < 6 * 3600_000L && isLike(text)) {
+            asked.remove(name); cancel(name); Bookings.book(c, name, action ?: lastAction[name]); return
+        }
         if (!isAwaiting(name)) { ChatLog.mark(c, name, "بلا رد"); return }   // she wrote after our question: Rasha's turn
         cancel(name)
         if (image || !isAck(text)) { ChatLog.mark(c, name, "بلا رد"); return }
@@ -84,6 +90,19 @@ object FollowUp {
         if (s.isEmpty() || s.length > 40 || s.contains("؟") || s.contains("?")) return false
         val tokens = s.split(Regex("[\\s.,،!]+")).filter { it.isNotEmpty() }
         return tokens.isNotEmpty() && tokens.any { it in yesWords } && tokens.all { it in yesWords || it in politeWords }
+    }
+
+    /** Emoji-only reply such as 👍 (no words). */
+    fun isLike(text: String): Boolean {
+        val s = text.trim()
+        if (s.isEmpty() || s.length > 12) return false
+        var any = false; var i = 0
+        while (i < s.length) {
+            val cp = s.codePointAt(i); i += Character.charCount(cp)
+            if (cp in 0x1F3FB..0x1F3FF || cp == 0xFE0F || cp == 0x200D || Character.isWhitespace(cp)) continue
+            if (cp in okEmoji) any = true else return false
+        }
+        return any
     }
 
     fun isAck(text: String): Boolean {

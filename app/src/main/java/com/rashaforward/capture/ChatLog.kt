@@ -63,9 +63,17 @@ object ChatLog {
             .sortedWith(compareBy({ rank(it.optString("s")) }, { -it.optLong("t") }))
     }
 
-    @Synchronized fun set(c: Context, d: String, name: String, status: String) {
+    @Synchronized fun set(c: Context, d: String, name: String, status: String): Boolean {
         val p = Uploader.prefs(c); val arr = load(p.getString(K, "[]"))
-        arr.firstOrNull { it.optString("d") == d && it.optString("n") == name }?.let { it.put("s", status); save(p, arr) }
+        val o = arr.firstOrNull { it.optString("d") == d && it.optString("n") == name } ?: return false
+        o.put("s", status); save(p, arr); return true
+    }
+
+    /** Remember the last price quoted to this customer today (shown in the table). */
+    @Synchronized fun price(c: Context, name: String, djf: Int, count: Int) {
+        val p = Uploader.prefs(c); val arr = load(p.getString(K, "[]"))
+        val o = arr.lastOrNull { it.optString("d") == today() && it.optString("n") == name } ?: return
+        o.put("p", djf); o.put("c", count); save(p, arr)
     }
 
     /** Chats of today with no final status for longer than [ms]. */

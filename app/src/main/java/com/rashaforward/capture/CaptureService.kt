@@ -133,7 +133,7 @@ class CaptureService : AccessibilityService() {
         if (!out.ok) {
             Notifier.post(this, "سلة تحتاج مراجعة: $customer", "لم يُرسل رد. السعر المحسوب: $price فرنك\nالسبب: ${out.reasons.ifEmpty { out.line }}")
             status = "review: $customer"
-            ChatLog.mark(this, customer, "مراجعة")
+            ChatLog.mark(this, customer, "مراجعة"); if (out.djf > 0) ChatLog.price(this, customer, out.djf, out.count)
             return
         }
         if (reply == null) {
@@ -173,7 +173,7 @@ class CaptureService : AccessibilityService() {
         Thread {
             try { Thread.sleep(wait) } catch (e: InterruptedException) {}
             val err = Notifier.reply(ctx, reply, tpl)
-            if (err == null) { status = "SENT $price to $customer"; ChatLog.mark(ctx, customer, "سعر أُرسل"); Bookings.offer(ctx, customer, link, out.djf, out.count); FollowUp.start(ctx, customer) }
+            if (err == null) { status = "SENT $price to $customer"; ChatLog.mark(ctx, customer, "سعر أُرسل"); ChatLog.price(ctx, customer, out.djf, out.count); Bookings.offer(ctx, customer, link, out.djf, out.count); FollowUp.start(ctx, customer) }
             else {
                 status = "send failed: $err"; ChatLog.mark(ctx, customer, "فشل الإرسال")
                 Notifier.post(ctx, "لم يصل الرد: $customer", "السعر $price فرنك. أرسله يدويا.")

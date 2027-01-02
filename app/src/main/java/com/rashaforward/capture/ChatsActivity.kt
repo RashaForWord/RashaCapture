@@ -35,15 +35,24 @@ class ChatsActivity : Activity() {
         val f = SimpleDateFormat("HH:mm", Locale.US)
         for (o in rows) {
             val st = o.optString("s"); val name = o.optString("n")
-            val done = st in setOf("تم الرد", "دخل الطلب", "لا يلزم", "سعر أُرسل")
+            val bg = when (st) {
+                "تم الرد", "دخل الطلب", "لا يلزم", "سعر أُرسل" -> "#EEF7EE"      // finished: green
+                "بانتظار قرارها", "بانتظار الدفعة" -> "#FFF6D6"                  // waiting for the customer: yellow
+                "محجوز" -> "#DDEBFF"                                              // booked: blue
+                else -> "#FDECEC"                                                 // needs Rasha: red
+            }
             val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(8, 14, 8, 14)
-                setBackgroundColor(if (done) Color.parseColor("#EEF7EE") else Color.parseColor("#FDECEC")) }
+                setBackgroundColor(Color.parseColor(bg)) }
+            val djf = o.optInt("p")
+            val priceLine = if (djf > 0) "\nالسعر: ${java.text.NumberFormat.getInstance(Locale.US).format(djf)} فرنك  |  ${o.optInt("c")} قطعة" else ""
             box.addView(TextView(this).apply { textSize = 16f
-                text = "${f.format(o.optLong("t"))}  $name\n${o.optString("k")}  |  $st" })
+                text = "${f.format(o.optLong("t"))}  $name\n${o.optString("k")}  |  $st$priceLine" })
             val b = LinearLayout(this)
             for (x in listOf("تم الرد", "دخل الطلب", "لا يلزم"))
                 b.addView(Button(this).apply { text = x; textSize = 12f
-                    setOnClickListener { ChatLog.set(this@ChatsActivity, d, name, x); show() } })
+                    setOnClickListener {
+                        val ok = ChatLog.set(this@ChatsActivity, d, name, x)
+                        Toast.makeText(this@ChatsActivity, if (ok) "$x: $name" else "تعذر التحديث", Toast.LENGTH_SHORT).show(); show() } })
             val g = Bookings.isGuaranteed(this, name)
             b.addView(Button(this).apply { text = if (g) "✓ مضمونة" else "مضمونة"; textSize = 12f
                 setOnClickListener { Bookings.setGuaranteed(this@ChatsActivity, name, !g); show() } })

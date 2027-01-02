@@ -168,6 +168,11 @@ class CaptureService : AccessibilityService() {
             .put("shots", n).put("end", reason).put("at", System.currentTimeMillis())
         Uploader.put(this, "$job/meta.json", meta.toString().toByteArray(), "application/json")
         status = "done job=$job shots=$n end=$reason"
+        // diagnostics: does the bottom bar (payment button and total) exist as readable nodes?
+        try {
+            val bar = allTexts().filter { it.contains("الدفع") || it.contains("Checkout", true) || Regex("""^\$?\s?\d+([.,]\d{2})?\$?$""").matches(it) || it.startsWith("\$") }.take(8)
+            status = "bar-nodes: " + bar.joinToString(" | ").take(200)
+        } catch (e: Exception) { status = "bar-nodes error" }
         performGlobalAction(GLOBAL_ACTION_HOME)   // leave Shein now; pricing takes up to a minute
         val out = Uploader.price(this, job)
         status = out.line
